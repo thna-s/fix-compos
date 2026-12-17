@@ -43,8 +43,8 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
 @media(max-width:860px){#board{display:block}.pane{display:block}.pane+.pane{border-left:0}.foot{min-height:0}.pane>.stage{padding:14px;min-height:300px}}
 </style>
 <header class="row">
-  <h1>Fix Compos</h1><span class="soft">v1.9</span><span class="sp"></span><span class="soft" id="count"></span>
-  <input type="file" id="file" accept="image/*" multiple hidden>
+  <h1>Fix Compos</h1><span class="soft">v2.0</span><span class="sp"></span><span class="soft" id="count"></span>
+  <input type="file" id="file" accept="image/*" multiple hidden><input type="file" id="bgfile" accept="image/*" hidden>
 </header>
 <main>
 <style>
@@ -87,6 +87,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
     <div class="tools row">
       <button id="frame" aria-pressed="false" disabled>ครอปทั้งภาพ</button>
       <select id="ratio" aria-label="สัดส่วนครอป" hidden><option value="0">อิสระ</option><option value="orig">สัดส่วนเดิม</option><option value="0.8">4:5</option><option value="1">1:1</option><option value="0.5625">9:16</option><option value="1.7778">16:9</option></select>
+      <button id="bgpick" disabled>เปลี่ยนรูปพื้นหลัง</button>
       <button id="lines" aria-pressed="true" disabled>แสดงกรอบสี</button>
       <button id="grid" aria-pressed="true" disabled>เส้น Grid 50px</button>
       <button id="resetAll" disabled>เริ่มจัดใหม่</button>
@@ -103,6 +104,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
         <button data-a="center">กลางภาพ</button><button data-a="crop" aria-pressed="false">ครอปในกล่อง</button>
         <button data-a="reset">คืนค่าเดิม</button><button data-a="del">ลบออกจากภาพ</button>
       </div>
+      <div class="row" id="bgw" hidden><button id="bgm">ย่อพื้นหลัง −</button><button id="bgp">ขยายพื้นหลัง +</button><button id="bgx">ใช้พื้นหลังเดิม</button></div>
       <div id="zoomw" hidden><p class="soft" style="margin-bottom:6px">ย่อ ขยาย หรือย้ายสินค้านี้แบบไหน</p>
         <div class="row"><button data-z="1">ซูมทั้งภาพ</button><button data-z="0">เฉพาะสินค้า</button><button id="cover" hidden>ปรับให้ฉากเต็มภาพ</button></div>
         <p class="soft" id="zhint" style="margin-top:6px"></p></div>
@@ -124,6 +126,7 @@ dialog{border:1px solid var(--line);border-radius:8px;background:var(--bg);color
     <h2>3. ส่งให้ Claude แก้</h2>
     <ol><li>ดาวน์โหลดทั้งสองรูป</li><li>กลับไปแชทเดิมที่สร้างงานนี้ แล้วแนบรูปก่อนแก้ ตามด้วยรูปหลังแก้</li><li>กดคัดลอกพรอมพ์ไปวาง แล้วส่ง</li></ol>
     <div id="dl"><button class="go" id="dB" disabled>ดาวน์โหลดรูปก่อนแก้</button><button class="go" id="dA" disabled>ดาวน์โหลดรูปหลังแก้</button></div>
+    <p id="bgnote" style="margin-top:10px" hidden></p>
     <p class="soft" id="say" role="status" style="margin-top:10px"></p>
   </div>
   <div>
@@ -166,9 +169,15 @@ function content(r){const s=Math.min(r.a.w/r.crop.w,r.a.h/r.crop.h),w=r.crop.w*s
 let drv=0;
 const prods=()=>S.R.filter(r=>!r.del&&!r.lock&&r.type==='product');
 const order=()=>{S.R=[...S.R.filter(r=>!r.lock),...S.R.filter(r=>r.lock)]};
-function sceneT(){if(!S.scene)return null;const L=prods(),r=L.find(q=>q.id===drv)||L[0];if(!r)return null;
+/* replacement background: covers the frame; s = extra zoom, x/y = pan 0..1 */
+function bgRect(){const b=S.bg,F=frame(),s=Math.max(F.w/b.w,F.h/b.h)*b.s,w=b.w*s,h=b.h*s;return{x:F.x+(F.w-w)*b.x,y:F.y+(F.h-h)*b.y,w,h,s}}
+async function bgLoad(j,k){const g=j?.bgs?.[k];if(!g)return null;if(g.c)return g.c;const u=URL.createObjectURL(g.blob),i=new Image();i.src=u;try{await i.decode();if(!i.naturalWidth)throw 0;const q=Math.min(1,3000/Math.max(i.naturalWidth,i.naturalHeight)),c=mk(i.naturalWidth*q,i.naturalHeight*q);c.getContext('2d').drawImage(i,0,0,c.width,c.height);g.w=i.naturalWidth;g.h=i.naturalHeight;return g.c=c}catch{return null}finally{URL.revokeObjectURL(u)}}
+async function setBg(f){const j=cur,k=Date.now().toString(36);if(!f||!j||!img)return;(j.bgs||={})[k]={blob:f,name:f.name||'background'};const c=await bgLoad(j,k);
+ if(!c){delete j.bgs[k];$('info').textContent='เปิดไฟล์พื้นหลังนี้ไม่ได้ ใช้ไฟล์ JPG, PNG หรือ WebP';return}
+ if(cur!==j){delete j.bgs[k];return}act(()=>{S.bg={k,w:j.bgs[k].w,h:j.bgs[k].h,s:1,x:.5,y:.5};selR=0;crop=frameOn=false;active='R'})}
+function sceneT(){if(!S.scene||S.bg)return null;const L=prods(),r=L.find(q=>q.id===drv)||L[0];if(!r)return null;
  const q=content(r),s=q.w/r.crop.w,t={s,x:q.x-r.crop.x*s,y:q.y-r.crop.y*s,r};return Math.abs(s-1)<.002&&Math.abs(t.x)<.6&&Math.abs(t.y)<.6?null:t}
-function sync(){if(!S.scene)return;const r=getR();if(r&&r.type==='product'&&!r.lock)drv=r.id;const L=prods();if(L.length<2)return;const d=L.find(q=>q.id===drv)||L[0],t=sceneT()||{s:1,x:0,y:0};
+function sync(){if(!S.scene||S.bg)return;const r=getR();if(r&&r.type==='product'&&!r.lock)drv=r.id;const L=prods();if(L.length<2)return;const d=L.find(q=>q.id===drv)||L[0],t=sceneT()||{s:1,x:0,y:0};
  for(const q of L)if(q!==d)q.a={x:q.crop.x*t.s+t.x,y:q.crop.y*t.s+t.y,w:q.crop.w*t.s,h:q.crop.h*t.s}}
 function gaps(t){const F=frame(),g=[['ซ้าย',t.x-F.x],['ขวา',F.x+F.w-t.x-W*t.s],['บน',t.y-F.y],['ล่าง',F.y+F.h-t.y-H*t.s]];return g.filter(v=>v[1]>1.5)}
 function cover(){const t=sceneT();if(!t)return;const F=frame(),s=Math.max(t.s,F.w/W,F.h/H),c=t.r.crop,k=s/t.s,
@@ -236,9 +245,10 @@ function paintR(x,u,ui){
  const z=sceneT();x.imageSmoothingQuality='high';
  if(z){x.fillStyle='#d4d4d0';x.fillRect(0,0,W,H);x.save();x.beginPath();x.rect(0,0,W,H);x.clip();x.strokeStyle='#8d8d88';x.lineWidth=2*u;x.beginPath();for(let i=-H;i<W;i+=16*u){x.moveTo(i,H);x.lineTo(i+H,0)}x.stroke();x.drawImage(getBase(),z.x,z.y,W*z.s,H*z.s);x.restore()}
  else x.drawImage(getBase(),0,0);
+ if(S.bg){const c=cur?.bgs?.[S.bg.k]?.c;if(c){const q=bgRect(),F=frame();x.save();x.beginPath();x.rect(F.x,F.y,F.w,F.h);x.clip();x.drawImage(c,q.x,q.y,q.w,q.h);x.restore()}else{const j=cur;bgLoad(j,S.bg.k).then(c=>{if(c&&cur===j)paint()})}}
  for(const r of live){if(z&&r.type==='product'&&!r.lock)continue;const q=content(r);
   if(ui&&crop&&r.id===selR){const s=q.w/r.crop.w;x.globalAlpha=.35;x.drawImage(img,r.src.x,r.src.y,r.src.w,r.src.h,q.x-(r.crop.x-r.src.x)*s,q.y-(r.crop.y-r.src.y)*s,r.src.w*s,r.src.h*s);x.globalAlpha=1}
-  if(z||changed(r)||live.some(o=>o!==r&&changed(o)))x.drawImage(img,r.crop.x,r.crop.y,r.crop.w,r.crop.h,q.x,q.y,q.w,q.h)}
+  if(z||S.bg||changed(r)||live.some(o=>o!==r&&changed(o)))x.drawImage(img,r.crop.x,r.crop.y,r.crop.w,r.crop.h,q.x,q.y,q.w,q.h)}
  if(lines)for(const r of live)put(r,ui&&r.id===selR);
  if(!ui)return;
  const r=getR();if(r&&!frameOn){if(!lines)put(r,true);if(!r.lock)knobs(x,r.a,u,crop?'#000':T[r.type].c)}
@@ -260,11 +270,11 @@ function travel(a,b){if(!a.length||drag)return;b.push(snap());S=JSON.parse(a.pop
 const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('aw-fix-board',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 let saveT=0,touched=false;
 function save(){if(!touched)return;clearTimeout(saveT);saveT=setTimeout(async()=>{try{const t=(await idb()).transaction('s','readwrite').objectStore('s'),L=jobs.filter(j=>j.blob);
- for(const j of L)if(!j.stored){t.put(j.blob,'b'+j.id);j.stored=true}
- t.put(L.map(j=>({id:j.id,fname:j.fname,S:j.S?cp(j.S):null,dB:j.dB,dA:j.dA})),'jobs');t.delete('last');
- const q=t.getAllKeys();q.onsuccess=()=>{for(const k of q.result)if(k[0]==='b'&&!L.some(j=>'b'+j.id===k))t.delete(k)}}catch{}},500)}
+ for(const j of L){if(!j.stored){t.put(j.blob,'b'+j.id);j.stored=true}for(const[k,g]of Object.entries(j.bgs||{}))if(!g.stored){t.put({blob:g.blob,name:g.name},'g'+k);g.stored=true}}
+ t.put(L.map(j=>({id:j.id,fname:j.fname,S:j.S?cp(j.S):null,dB:j.dB,dA:j.dA,bk:Object.keys(j.bgs||{})})),'jobs');t.delete('last');
+ const q=t.getAllKeys();q.onsuccess=()=>{for(const k of q.result)if(k[0]==='b'&&!L.some(j=>'b'+j.id===k)||k[0]==='g'&&!L.some(j=>j.bgs?.[k.slice(1)]))t.delete(k)}}catch{}},500)}
 async function last(){try{const t=(await idb()).transaction('s').objectStore('s'),get=k=>new Promise(ok=>{const q=t.get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)});
- const L=await get('jobs');if(L){const out=[];for(const j of L){const b=await get('b'+j.id);if(b)out.push({...j,blob:b})}return out}
+ const L=await get('jobs');if(L){const out=[];for(const j of L){const b=await get('b'+j.id);if(!b)continue;const bgs={};for(const k of j.bk||[]){const g=await get('g'+k);if(g)bgs[k]={...g,stored:true}}if(j.S?.bg&&!bgs[j.S.bg.k])j.S.bg=null;out.push({...j,blob:b,bgs})}return out}
  const o=await get('last');return o?[{fname:o.fname,blob:o.blob,S:o.S}]:[]}catch{return[]}}
 
 /* ---------- AW list (accordion: one open at a time) ---------- */
@@ -277,14 +287,14 @@ function addJob(after,d={}){const j={id:nid++,fname:'',blob:null,S:null,past:[],
  el.querySelector('.bar').onclick=e=>{const a=e.target.closest('[data-j]')?.dataset.j;if(a==='toggle')cur===j?shut():open(j);else if(a==='add'){const k=addJob(j);open(k)}else if(a==='rm')rm(j,e.target.closest('button'))};
  if(j.blob)thumb(j);bars();return j}
 function status(j){if(j.bad)return'เปิดไฟล์นี้ไม่ได้';if(!j.blob)return'ยังไม่มีรูป';if(j.dB&&j.dA)return'ดาวน์โหลดครบแล้ว';const q=j.S;if(!q||!q.L.length)return'ยังไม่ได้คลุมกล่อง';
- const n=q.R.filter(x=>changed(x)||x.cmd.length).length;return n||q.F?`แก้แล้ว ${n} กล่อง${q.F?' และครอปภาพ':''}`:`คลุมแล้ว ${q.L.length} กล่อง`}
+ const n=q.R.filter(x=>changed(x)||x.cmd.length).length;return n||q.F||q.bg?`แก้แล้ว ${n} กล่อง${q.F?' ครอปภาพ':''}${q.bg?' เปลี่ยนพื้นหลัง':''}`:`คลุมแล้ว ${q.L.length} กล่อง`}
 function bars(){jobs.forEach((j,i)=>{const b=j.el.querySelector('.bar'),on=j===cur,n=`AW ${i+1}`;j.el.classList.toggle('open',on);b.querySelector('b').textContent=n+(j.fname?`: ${j.fname}`:'');b.querySelector('.soft').textContent=status(j);
  const m=b.querySelector('img');m.hidden=!j.th;b.querySelector('i').hidden=!!j.th;if(j.th&&m.src!==j.th)m.src=j.th;
  for(const t of b.querySelectorAll('[data-j=toggle]'))t.setAttribute('aria-expanded',on);const c=b.querySelector('.chev');c.title=on?'ย่อ':'กาง';c.setAttribute('aria-label',`${on?'ย่อ':'กาง'} ${n}`);b.querySelector('[data-j=rm]').setAttribute('aria-label',`ลบ ${n}`)});
  $('count').textContent=jobs.length>1?`${jobs.length} AW`:''}
 async function thumb(j,src){try{let i=src;if(!i){const u=URL.createObjectURL(j.blob);i=new Image();i.src=u;try{await i.decode()}finally{URL.revokeObjectURL(u)}}
  const w=i.naturalWidth||i.width,h=i.naturalHeight||i.height,k=Math.max(80/w,88/h),c=mk(80,88),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,80,88);x.imageSmoothingQuality='high';x.drawImage(i,40-w*k/2,44-h*k/2,w*k,h*k);j.th=c.toDataURL('image/jpeg',.8)}catch{j.bad=true}bars()}
-function blank(){img=null;blob=null;S={L:[],R:[],F:null,n:1,scene:true};past=[];future=[];selL=selR=0;drag=null;crop=frameOn=false;low=base=null;lowKey=baseKey='';tool='product';$('say').textContent=$('msg').textContent=''}
+function blank(){for(const j of jobs)for(const g of Object.values(j.bgs||{}))g.c=null;img=null;blob=null;S={L:[],R:[],F:null,n:1,scene:true};past=[];future=[];selL=selR=0;drag=null;crop=frameOn=false;low=base=null;lowKey=baseKey='';tool='product';$('say').textContent=$('msg').textContent=''}
 function shut(){cur=null;blank();$('hold').append($('jt'),$('ws'));bars()}
 async function open(j){cur=null;blank();cur=j;j.el.querySelector('.slot').append($('jt'));j.el.querySelector('.body').append($('ws'));ui();
  if(j.el.getBoundingClientRect().top<0||j.el.getBoundingClientRect().top>innerHeight*.35)scrollTo(0,j.el.getBoundingClientRect().top+scrollY);
@@ -312,13 +322,13 @@ async function load(b,n,state,hist){const my=cur;
 /* ---------- interface ---------- */
 $('palette').innerHTML=KEYS.map((k,i)=>`<button class="sw" data-t="${k}" title="ปุ่มลัด ${i+1}"><i style="background:${T[k].c}"></i>${T[k].n}</button>`).join('');
 const pct=r=>{const F=frame();return r.w*r.h/(F.w*F.h)*100}, f1=n=>n<10?n.toFixed(1):Math.round(n);
-function info(){const r=getR(),pz=r&&r.type==='product'&&!r.lock&&!frameOn;
+function info(){const r=getR(),pz=r&&r.type==='product'&&!r.lock&&!frameOn&&!S.bg;
  $('zoomw').hidden=!pz;$('cover').hidden=true;if(pz){const t=sceneT(),g=t?gaps(t):[];for(const b of document.querySelectorAll('[data-z]'))b.setAttribute('aria-pressed',(b.dataset.z==='1')===!!S.scene);
   $('cover').hidden=!g.length;$('zhint').textContent=!S.scene?'ฉากหลังอยู่เท่าเดิม สินค้าอาจดูใหญ่ผิดจริงเมื่อเทียบกับของรอบข้าง'
    :g.length?`ฉากไม่พอด้าน${g.map(v=>v[0]).join(', ')} (ลายทแยง) ต้องเติมพื้นหลังเพิ่ม`:t?`ฉากและสินค้า${t.s>=1?'ขยาย':'ย่อ'}พร้อมกัน ${t.s.toFixed(2)} เท่า ข้อความและโลโก้อยู่ที่เดิม`:'ฉากและสินค้าจะขยายพร้อมกัน สัดส่วนจริงไม่เพี้ยน'}
  $('info').textContent=frameOn?`กรอบครอป ${Math.round(frame().w)}×${Math.round(frame().h)} px กด “ครอปทั้งภาพ” อีกครั้งเมื่อเสร็จ${S.R.some(q=>!q.del&&!(q.a.x>=frame().x-1&&q.a.y>=frame().y-1&&q.a.x+q.a.w<=frame().x+frame().w+1&&q.a.y+q.a.h<=frame().y+frame().h+1))?' ระวัง: มีกล่องถูกตัดขอบ':''}`
- :r?`${name(r,S.R)}: พื้นที่ ${f1(r.src.w*r.src.h/(W*H)*100)}% → ${f1(pct(r.a))}% ของภาพ${r.lock?' ล็อคไว้ที่เลเยอร์บนสุด กดปลดล็อคก่อนถ้าจะปรับ':''}`:S.R.length?'คลิกกล่องบนรูปเพื่อแก้ไข':'ยังไม่ได้ส่งกล่องมาฝั่งนี้'}
-const edited=()=>!!S.F||S.R.some(r=>changed(r)||r.cmd.length);
+ :r?`${name(r,S.R)}: พื้นที่ ${f1(r.src.w*r.src.h/(W*H)*100)}% → ${f1(pct(r.a))}% ของภาพ${r.lock?' ล็อคไว้ที่เลเยอร์บนสุด กดปลดล็อคก่อนถ้าจะปรับ':''}`:S.bg?'พื้นหลังใหม่: ลากที่ว่างบนรูปเพื่อเลื่อน หรือคลิกกล่องเพื่อแก้ไข':S.R.length?'คลิกกล่องบนรูปเพื่อแก้ไข':'ยังไม่ได้ส่งกล่องมาฝั่งนี้'}
+const edited=()=>!!S.F||!!S.bg||S.R.some(r=>changed(r)||r.cmd.length);
 function stale(){return S.L.length!==S.R.length||S.L.some(b=>{const r=S.R.find(q=>q.id===b.id);return!r||!same(r.src,b.b)})}
 function ui(){
  if(!cur)return;if(img){cur.S=S;cur.past=past;cur.future=future}bars();
@@ -328,11 +338,12 @@ function ui(){
  for(const b of $('palette').children){b.disabled=!has;b.setAttribute('aria-pressed',has&&b.dataset.t===tool)}
  $('delL').hidden=!getL();$('send').disabled=!S.L.length||!stale();$('send').textContent=S.R.length?'อัปเดตฝั่งขวา':'ส่งไปแก้ไขฝั่งขวา';
  $('hintL').textContent=!has?'เริ่มจากใส่รูปก่อน':!S.L.length?`กำลังใช้สี${T[tool].cn} (${T[tool].n}) ลากคลุมบนรูปได้เลย`:stale()?`คลุมแล้ว ${S.L.length} กล่อง พร้อมส่งไปฝั่งขวา`:'ฝั่งขวาตรงกับฝั่งนี้แล้ว คลิกกล่องเพื่อปรับหรือลบได้';
- $('grid').setAttribute('aria-pressed',gridOn);for(const i of['frame','lines','grid','resetAll'])$(i).disabled=!on;$('dA').disabled=$('copy').disabled=!on||!edited();$('dB').disabled=!S.L.length;
+ $('bgw').hidden=!on||!S.bg||!!r||frameOn;$('bgm').disabled=!S.bg||S.bg.s<=1.001;const gn=on&&S.bg&&cur.bgs?.[S.bg.k]?.name;$('bgnote').hidden=!gn;$('bgnote').textContent=gn?`งานนี้เปลี่ยนพื้นหลัง: แนบไฟล์ “${gn}” เป็นรูปที่ 3 ด้วย`:'';
+ $('grid').setAttribute('aria-pressed',gridOn);for(const i of['bgpick','frame','lines','grid','resetAll'])$(i).disabled=!on;$('dA').disabled=$('copy').disabled=!on||!edited();$('dB').disabled=!S.L.length;
  $('frame').setAttribute('aria-pressed',frameOn);$('ratio').hidden=!frameOn;$('lines').setAttribute('aria-pressed',showLines);
  $('acts').hidden=$('cmdw').hidden=!on||!r||frameOn;
  if(r){for(const b of $('acts').children)if(b.dataset.a!=='lock')b.disabled=!!r.lock;else b.setAttribute('aria-pressed',!!r.lock);$('lockt').textContent=r.lock?'ปลดล็อค':'ล็อค';
-  document.querySelector('[data-a=crop]').hidden=S.scene&&r.type==='product';document.querySelector('[data-a=crop]').setAttribute('aria-pressed',crop);
+  document.querySelector('[data-a=crop]').hidden=S.scene&&!S.bg&&r.type==='product';document.querySelector('[data-a=crop]').setAttribute('aria-pressed',crop);
   $('cmds').innerHTML=Object.entries(C).filter(([k,c])=>!(r.lock&&k==='front')&&!(c.only&&!c.only.includes(r.type))&&!(c.not&&c.not.includes(r.type))).map(([k,c])=>`<button data-c="${k}" aria-pressed="${r.cmd.includes(k)}">${c.n}</button>`).join('')}
  $('gone').innerHTML=S.R.filter(q=>q.del).map(q=>`<button data-r="${q.id}">นำ ${name(q,S.R)} กลับมา</button>`).join('');
  info();$('prompt').textContent=on&&edited()?prompt():on?'ยังไม่มีอะไรเปลี่ยน ลองย้ายหรือปรับกล่องฝั่งขวาก่อน':'พรอมพ์จะเขียนให้เองเมื่อส่งกล่องไปฝั่งขวา';paint()}
@@ -346,7 +357,7 @@ function prompt(){
   if(!overlap(r.a,F)){out0.push(`- ${ttl(r)}`);continue}
   if(!changed(r)&&!r.cmd.length){(r.lock?held:keep).push(`- ${ttl(r)}: ${pos(r.a,F)}`);continue}
   const a=[`   ก่อน: ${pos(r.src)}`,`   หลัง: ${pos(r.a,F)}`],p0=r.src.w*r.src.h/(W*H)*100,p1=pct(r.a),q=content(r).w/r.crop.w;
-  if(!same(r.a,r.src)||S.F){const s=[];if(Math.abs(q-1)>.015)s.push(`${q>1?'ขยาย':'ย่อ'}เป็น ${q.toFixed(2)} เท่าของเดิม`);s.push(`พื้นที่กล่อง ${f1(p0)}% → ${f1(p1)}% ของภาพ`);if(r.type==='product'&&Math.abs(q-1)>.015)s.push(z&&!r.lock?'เป็นผลจากการซูมทั้งภาพ ไม่ใช่ขยายสินค้าเดี่ยวๆ':'เฉพาะสินค้า ฉากหลังและพร็อพอยู่เท่าเดิม');a.push('   ขนาด: '+s.join(', '))}
+  if(!same(r.a,r.src)||S.F){const s=[];if(Math.abs(q-1)>.015)s.push(`${q>1?'ขยาย':'ย่อ'}เป็น ${q.toFixed(2)} เท่าของเดิม`);s.push(`พื้นที่กล่อง ${f1(p0)}% → ${f1(p1)}% ของภาพ`);if(r.type==='product'&&Math.abs(q-1)>.015)s.push(z&&!r.lock?'เป็นผลจากการซูมทั้งภาพ ไม่ใช่ขยายสินค้าเดี่ยวๆ':S.bg?'เฉพาะสินค้า':'เฉพาะสินค้า ฉากหลังและพร็อพอยู่เท่าเดิม');a.push('   ขนาด: '+s.join(', '))}
   if(!same(r.crop,r.src)&&!(z&&r.type==='product'))a.push(`   ครอป: ใช้เฉพาะส่วน ${pos(r.crop)} ของรูปก่อนแก้`);
   if(r.a.x<F.x-1||r.a.y<F.y-1||r.a.x+r.a.w>F.x+F.w+1||r.a.y+r.a.h>F.y+F.h+1)a.push('   หมายเหตุ: ตั้งใจให้บางส่วนเลยขอบภาพ');
   if(r.lock)a.push('   ล็อค: คงที่ตามตำแหน่งหลังนี้ อยู่เลเยอร์บนสุด ไม่ขยายหรือขยับตามสินค้าและฉาก ห้ามมีอะไรบัง');
@@ -354,7 +365,7 @@ function prompt(){
   edit.push(`${edit.length+1}. ${ttl(r)}\n${a.join('\n')}`)}
  const del=S.R.filter(r=>r.del).map(r=>`- ${ttl(r)}: เดิมอยู่ที่ ${pos(r.src)}`);
  const lap=live.some((r,i)=>live.some((q,j)=>j>i&&overlap(r.a,q.a)));
- const out=[`ช่วยแก้ composition ของภาพ AW ตามรูปที่แนบ 2 รูป`,`รูปที่ 1 = ก่อนแก้ (กล่องสีบอกว่าตรงไหนคืออะไร)\nรูปที่ 2 = หลังแก้ (กล่องสีบอกตำแหน่งและขนาดที่ต้องการ)`,
+ const out=[`ช่วยแก้ composition ของภาพ AW ตามรูปที่แนบ ${S.bg?3:2} รูป`,`รูปที่ 1 = ก่อนแก้ (กล่องสีบอกว่าตรงไหนคืออะไร)\nรูปที่ 2 = หลังแก้ (กล่องสีบอกตำแหน่งและขนาดที่ต้องการ)${S.bg?'\nรูปที่ 3 = ภาพพื้นหลังใหม่':''}`,
  `ขนาดภาพก่อนแก้ ${W}×${H} px\nขนาดภาพหลังแก้ ${R(F.w)}×${R(F.h)} px${S.F?` (ครอปจากภาพเดิม เริ่มที่ x ${R(F.x)}, y ${R(F.y)})`:''}\nพิกัดเริ่มจากมุมซ้ายบนของแต่ละรูป หน่วยเป็น px`];
  out.push(`กล่องคลุมไม่ครบ ให้ถือว่าคลุมทั้งชิ้นเสมอ
 - กล่องสีบอกว่าหมายถึงชิ้นไหน ไม่ใช่เส้นตัด ถ้ากล่องตัดโดนบางตัวอักษร บางบรรทัด หรือบางส่วนของสินค้า โลโก้ ไอคอน ปุ่ม ให้นับเป็นทั้งชิ้นนั้น
@@ -364,9 +375,15 @@ function prompt(){
 - ข้อยกเว้นเดียว: กล่องที่มีบรรทัด "ครอป:" คือตั้งใจตัดจริง`);
  out.push(`ขอบเขตการแก้
 - แก้เฉพาะจุดที่มีกล่องสีและอยู่ในรายการด้านล่างเท่านั้น
-- ชิ้นที่ไม่มีกล่องสีเลยไม่ต้องแก้ ให้คงไว้เหมือนเดิมทั้งหน้าตา ขนาด และตำแหน่ง การไม่มีกล่องไม่ได้แปลว่าให้ลบหรือลืมใส่${z||S.F?`
-- ข้อยกเว้นเดียว: ${[z?'พร็อพและพื้นหลังในภาพถ่ายซูมตามฉาก':'',S.F?'ขอบภาพถูกครอปตามขนาดใหม่':''].filter(Boolean).join(' และ')}`:''}
+- ชิ้นที่ไม่มีกล่องสีเลยไม่ต้องแก้ ให้คงไว้เหมือนเดิมทั้งหน้าตา ขนาด และตำแหน่ง การไม่มีกล่องไม่ได้แปลว่าให้ลบหรือลืมใส่${z||S.F||S.bg?`\n- ข้อยกเว้นเดียว: ${[S.bg?'ภาพพื้นหลังและพร็อพเดิมเปลี่ยนเป็นรูปที่ 3':'',z?'พร็อพและพื้นหลังในภาพถ่ายซูมตามฉาก':'',S.F?'ขอบภาพถูกครอปตามขนาดใหม่':''].filter(Boolean).join(' และ')}`:''}
 - ถ้าตำแหน่งใหม่ไปทับสิ่งที่ไม่มีกล่อง ให้แจ้งก่อน ห้ามย้ายหรือลบสิ่งนั้นเอง`);
+ if(S.bg){const q=bgRect(),b=S.bg;out.push(`สำคัญ: เปลี่ยนภาพพื้นหลัง
+- ใช้รูปที่ 3 (ขนาด ${b.w}×${b.h} px) แทนภาพพื้นหลังและพร็อพเดิมทั้งหมด ถ้าไม่มีรูปที่ 3 แนบมา ให้ถามขอก่อน ห้ามสร้างพื้นหลังเอง
+- ย่อหรือขยายรูปที่ 3 เป็น ${R(q.w)}×${R(q.h)} px วางมุมซ้ายบนที่ x ${R(q.x-F.x)}, y ${R(q.y-F.y)} แล้วตัดส่วนที่เกินขอบทิ้ง ห้ามบีบหรือยืดภาพ
+- ส่วนของรูปที่ 3 ที่ต้องเห็น: ${pos({x:(F.x-q.x)/q.s,y:(F.y-q.y)/q.s,w:F.w/q.s,h:F.h/q.s})}
+- สินค้า โลโก้ ไอคอน ข้อความ และ CTA ต้องไดคัตสะอาด ไม่มีพื้นหลังเดิมติดมา
+- ปรับแสงและเงาใต้สินค้าให้เข้ากับพื้นหลังใหม่ โดยไม่เปลี่ยนสี รูปทรง หรือฉลากสินค้า
+- สินค้า โลโก้ ไอคอน และข้อความที่ไม่มีกล่อง ให้ดูจากรูปที่ 1 แล้ววางไว้ที่เดิมบนพื้นหลังใหม่ แม้รูปที่ 2 จะไม่แสดง`)}
  if(z){const X0=Math.max(0,(F.x-z.x)/z.s),Y0=Math.max(0,(F.y-z.y)/z.s),X1=Math.min(W,(F.x+F.w-z.x)/z.s),Y1=Math.min(H,(F.y+F.h-z.y)/z.s),g=gaps(z);
   out.push(`สำคัญ: ซูมภาพถ่ายทั้งฉาก ไม่ใช่ขยายเฉพาะสินค้า
 - ${z.s>=1?'ขยาย':'ย่อ'}ภาพถ่ายทั้งภาพ (สินค้า พร็อพ พื้นหลัง แสง เงา) พร้อมกันในอัตราเดียว ${z.s.toFixed(2)} เท่า เหมือน${z.s>=1?'ขยับกล้องเข้าใกล้':'ถอยกล้องออก'}
@@ -416,11 +433,12 @@ $('cR').onpointerdown=e=>{if(e.button)return;active='R';const c=$('cR'),p=at(c,e
  if(frameOn){const F=frame(),h=hit(F,p,tol);drag=h?{k:'fsize',h,o:cp(F)}:inside(p,F)?{k:'fmove',o:cp(F)}:null;if(drag)Object.assign(drag,{p,s,c:'R'});return}
  let r=getR(),h=r&&!r.lock&&hit(r.a,p,tol);
  if(!h){if(!(r&&inside(p,r.a)&&crop)){const u=S.R.filter(q=>!q.del&&inside(p,q.a)&&!(q.lock&&r&&!r.lock&&inside(p,r.a))).sort((a,b)=>a.a.w*a.a.h-b.a.w*b.a.h)[0];if(!r||!inside(p,r.a)||u.a.w*u.a.h<r.a.w*r.a.h){if(!u||u.id!==selR)crop=false;r=u;selR=u?u.id:0}}}
- drag=r&&!r.lock?{k:h?(crop?'crop':'size'):'move',h,o:cp(r.a),oc:cp(r.crop),r,p,s,c:'R'}:null;ui()};
+ drag=r&&!r.lock?{k:h?(crop?'crop':'size'):'move',h,o:cp(r.a),oc:cp(r.crop),r,p,s,c:'R'}:!r&&S.bg?{k:'bg',o:{...S.bg},p,s,c:'R'}:null;ui()};
 $('cR').onpointermove=e=>{const c=$('cR'),p=at(c,e);
  if(!drag||drag.c!=='R'){const l=lockAt(p,e,c.k);c.title=l?(S.R.find(q=>q.id===l.id)?.lock?'ปลดล็อค':'ล็อค'):'';if(l){c.style.cursor='pointer';return}const g=getR(),r=frameOn?frame():g&&!g.lock?g.a:null,h=r&&hit(r,p,10/c.k);c.style.cursor=h?h+'-resize':(frameOn?inside(p,r):S.R.some(q=>!q.del&&!q.lock&&inside(p,q.a)))?'move':'default';return}
  const dx=p.x-drag.p.x,dy=p.y-drag.p.y,o=drag.o,r=drag.r,min=14/c.k;guides=[];
- if(drag.k==='fsize')S.F=resize(o,drag.h,dx,dy,ratio(),full(),60);
+ if(drag.k==='bg'){const q=bgRect(),F=frame(),mv=(o,d,room)=>Math.abs(room)<1?o:Math.max(0,Math.min(1,o+d/room));S.bg={...o,x:mv(o.x,dx,F.w-q.w),y:mv(o.y,dy,F.h-q.h)}}
+ else if(drag.k==='fsize')S.F=resize(o,drag.h,dx,dy,ratio(),full(),60);
  else if(drag.k==='fmove')S.F={...o,x:Math.max(0,Math.min(W-o.w,o.x+dx)),y:Math.max(0,Math.min(H-o.h,o.y+dy))};
  else if(drag.k==='size')r.a=resize(o,drag.h,dx,dy,drag.h.length===2&&!e.shiftKey?o.w/o.h:0,null,min);
  else if(drag.k==='crop'){const s=o.w/drag.oc.w,b={x:o.x-(drag.oc.x-r.src.x)*s,y:o.y-(drag.oc.y-r.src.y)*s,w:r.src.w*s,h:r.src.h*s};
@@ -455,8 +473,10 @@ const delL=()=>act(()=>{S.L=S.L.filter(b=>b.id!==selL);selL=0});$('delL').onclic
 $('frame').onclick=()=>{frameOn=!frameOn;crop=false;active='R';ui()};
 $('ratio').onchange=()=>act(()=>{const q=ratio();if(!q)return;const F=frame();let w=F.w,h=w/q;if(h>H){h=H;w=h*q}const cx=F.x+F.w/2,cy=F.y+F.h/2;S.F={x:Math.max(0,Math.min(W-w,cx-w/2)),y:Math.max(0,Math.min(H-h,cy-h/2)),w,h};if(same(S.F,full()))S.F=null});
 $('lines').onclick=()=>{showLines=!showLines;ui()};
+$('bgpick').onclick=()=>$('bgfile').click();$('bgfile').onchange=e=>{const f=e.target.files[0];e.target.value='';setBg(f)};
+$('bgp').onclick=()=>act(()=>{S.bg.s=Math.min(6,S.bg.s*1.1)});$('bgm').onclick=()=>act(()=>{S.bg.s=Math.max(1,S.bg.s/1.1)});$('bgx').onclick=()=>act(()=>{S.bg=null});
 $('grid').onclick=()=>{gridOn=!gridOn;try{localStorage.setItem('fix-compos-grid',gridOn?'1':'0')}catch{}ui()};
-$('resetAll').onclick=()=>act(()=>{for(const r of S.R){r.a=cp(r.src);r.crop=cp(r.src);r.del=r.lock=false;r.cmd=[]}S.R.sort((a,b)=>KEYS.indexOf(a.type)-KEYS.indexOf(b.type));S.F=null;crop=frameOn=false});
+$('resetAll').onclick=()=>act(()=>{for(const r of S.R){r.a=cp(r.src);r.crop=cp(r.src);r.del=r.lock=false;r.cmd=[]}S.R.sort((a,b)=>KEYS.indexOf(a.type)-KEYS.indexOf(b.type));S.F=null;S.bg=null;crop=frameOn=false});
 const scale=(r,f)=>{const a=r.a;r.a={x:a.x-a.w*(f-1)/2,y:a.y-a.h*(f-1)/2,w:a.w*f,h:a.h*f}};
 const A={lock:r=>{r.lock=!r.lock;crop=false;r.cmd=r.cmd.filter(c=>c!=='front');order()},minus:r=>scale(r,1/1.05),plus:r=>scale(r,1.05),center:r=>{const F=frame();r.a.x=F.x+(F.w-r.a.w)/2},crop:r=>{crop=!crop;if(crop)r.a=content(r)},
  reset:r=>{r.a=cp(r.src);r.crop=cp(r.src);crop=false},del:r=>{r.del=true;selR=0;crop=false}};
@@ -477,7 +497,7 @@ addEventListener('keydown',e=>{if(!img||/INPUT|SELECT|TEXTAREA/.test(e.target.ta
  if(m&&(L||R&&!R.lock)&&!/PRE/.test(e.target.tagName)){e.preventDefault();const s=e.shiftKey?10:1;act(()=>{const a=L?L.b:R.a;a.x+=m[0]*s;a.y+=m[1]*s;if(L){a.x=Math.max(0,Math.min(W-a.w,a.x));a.y=Math.max(0,Math.min(H-a.h,a.y))}})}});
 
 /* ---------- export ---------- */
-async function render(after){try{await document.fonts.load('600 20px "IBM Plex Sans Thai"','กA')}catch{}
+async function render(after){if(after&&S.bg)await bgLoad(cur,S.bg.k);try{await document.fonts.load('600 20px "IBM Plex Sans Thai"','กA')}catch{}
  const F=after?frame():full(),c=mk(F.w,F.h),x=c.getContext('2d');x.translate(-F.x,-F.y);(after?paintR:paintL)(x,Math.max(W,600)/640,false);
  return new Promise(ok=>c.toBlob(ok,'image/jpeg',.93))}
 async function dl(after){const j=cur,ok=()=>{j[after?'dA':'dB']=true;bars();save()},b=await render(after),n=`${fname}_${after?'after':'before'}.jpg`;
