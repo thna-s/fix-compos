@@ -43,7 +43,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
 @media(max-width:860px){#board{display:block}.pane{display:block}.pane+.pane{border-left:0}.foot{min-height:0}.pane>.stage{padding:14px;min-height:300px}}
 </style>
 <header class="row">
-  <h1>Fix Compos</h1><span class="soft">v1.8</span><span class="sp"></span><span class="soft" id="count"></span>
+  <h1>Fix Compos</h1><span class="soft">v1.9</span><span class="sp"></span><span class="soft" id="count"></span>
   <input type="file" id="file" accept="image/*" multiple hidden>
 </header>
 <main>
@@ -213,7 +213,7 @@ function getBase(){
  return base}
 function mark(x,r,type,label,u,on,F,lock){
  const t=T[type];x.save();x.fillStyle=t.c;x.globalAlpha=on?.08:.15;x.fillRect(r.x,r.y,r.w,r.h);x.globalAlpha=1;
- x.lineWidth=(on?2:1.25)*u;x.strokeStyle=t.c;x.strokeRect(r.x,r.y,r.w,r.h);
+ x.lineWidth=(on?1.25:.75)*u;x.strokeStyle=t.c;x.strokeRect(r.x,r.y,r.w,r.h);
  u*=.77;x.font=`600 ${13*u}px "IBM Plex Sans Thai",Sarabun,sans-serif`;x.textBaseline='middle';
  const lw=lock?26*u:0,tw=x.measureText(label).width+12*u,w=tw+lw,h=20*u,side=r.x+r.w+w<=F.x+F.w,lx=side?r.x+r.w:Math.max(F.x,Math.min(r.x-1.25*u,F.x+F.w-w)),ly=side?r.y-1.25*u:r.y-h<F.y?Math.max(F.y,r.y):r.y-h;
  x.fillStyle=t.c;x.fillRect(lx,ly,tw,h);x.fillStyle=t.t;x.fillText(label,lx+6*u,ly+h/2+u*.5);
@@ -242,7 +242,7 @@ function paintR(x,u,ui){
  if(lines)for(const r of live)put(r,ui&&r.id===selR);
  if(!ui)return;
  const r=getR();if(r&&!frameOn){if(!lines)put(r,true);if(!r.lock)knobs(x,r.a,u,crop?'#000':T[r.type].c)}
- const gb=gridBox();if(gb){x.save();x.lineWidth=2.5*u;x.strokeStyle='#ffffffb0';x.strokeRect(gb.x,gb.y,gb.w,gb.h);x.lineWidth=u;x.strokeStyle='#0093a8';x.setLineDash([6*u,4*u]);x.strokeRect(gb.x,gb.y,gb.w,gb.h);x.restore()}
+ const gb=gridBox();if(gb){x.save();x.lineWidth=.5*u;x.strokeStyle='#2aa5ff';x.strokeRect(gb.x,gb.y,gb.w,gb.h);x.restore()}
  x.fillStyle='#e6007e';for(const g of guides)g.v?x.fillRect(g.p-u/2,0,u,H):x.fillRect(0,g.p-u/2,W,u);
  if(S.F||frameOn){const F=frame();x.fillStyle='#000a';x.beginPath();x.rect(0,0,W,H);x.rect(F.x,F.y,F.w,F.h);x.fill('evenodd');
   if(frameOn){x.strokeStyle='#fff';x.lineWidth=2*u;x.strokeRect(F.x,F.y,F.w,F.h);knobs(x,F,u,'#000')}}}
