@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Fix Compos</title>
+<meta name="claude:search" content="A two-pane layout correction tool for ad artwork. The left pane marks product, logo, headline, sub headline, details and CTA with coloured boxes; the right pane moves, resizes, crops or removes those pieces. Downloads a before and an after image and writes a matching prompt with coordinates. Interface in Thai, like a simple markup or annotation editor.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1b1a);--stage:light-dark(#dededa,#101010);--ink:light-dark(#161615,#f1f1ee);--soft:light-dark(#5c5c58,#adada7);--line:light-dark(#cfcfca,#3d3d3a);--hover:light-dark(#f0f0ed,#2a2a28)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans Thai",Sarabun,system-ui,sans-serif;overflow-x:clip}
+h1,h2,p{margin:0}h1{font-size:22px;line-height:1.3}h2{font-size:20px;line-height:1.35}
+button,select{font:500 15px/1.3 inherit;font-family:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 13px;cursor:pointer}
+button:hover{background:var(--hover)}button:disabled{opacity:.42;cursor:not-allowed}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.go{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}button.go:hover:enabled{opacity:.86}
+:focus-visible{outline:3px solid #1e9be8;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sp{flex:1}.soft{color:var(--soft);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:12px 20px;border-bottom:1px solid var(--line)}
+#board{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto auto}
+.pane{display:grid;grid-template-rows:subgrid;grid-row:span 4}
+.pane+.pane{border-left:1px solid var(--line)}
+.pane>div{padding:12px 20px}
+.tools{align-content:flex-start}
+.pane>.stage{background:var(--stage);padding:20px;display:grid;place-items:center;min-height:420px;position:relative}
+canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
+.sw{display:inline-flex;align-items:center;gap:8px}.sw i{width:18px;height:18px;border-radius:3px;flex:none}
+#drop{width:100%;height:100%;min-height:320px;border:2px dashed var(--soft);border-radius:8px;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:20px}
+#drop.over{background:var(--hover)}
+#wait{text-align:center;max-width:34ch;color:var(--soft)}
+.foot{min-height:172px;border-bottom:1px solid var(--line)}
+.foot>*+*{margin-top:10px}
+#msg{color:light-dark(#b3201a,#ff8d85);font-weight:500}
+@media(max-width:860px){#board{display:block}.pane{display:block}.pane+.pane{border-left:0}.foot{min-height:0}.pane>.stage{padding:14px;min-height:300px}}
+</style>
+<header class="row">
+  <h1>Fix Compos</h1><span class="soft">v1.5</span><span class="sp"></span>
+  <button id="undo" disabled>ย้อนกลับ</button><button id="redo" disabled>ทำซ้ำ</button>
+  <button id="change" disabled>เปลี่ยนรูป</button>
+  <input type="file" id="file" accept="image/*" hidden>
+</header>
+<main>
+<div id="board">
+  <section class="pane" aria-label="ก่อนแก้">
+    <div><h2>1. ก่อนแก้: บอกว่าตรงไหนคืออะไร</h2><p class="soft">เลือกสี แล้วคลุมเฉพาะจุดที่ต้องแก้ ส่วนที่ไม่คลุมจะคงไว้เหมือนเดิม</p></div>
+    <div class="tools row" id="palette"></div>
+    <div class="stage" id="stageL">
+      <div id="drop">
+        <strong>วางรูป AW ที่เจ็นแล้วตรงนี้</strong>
+        <span class="soft">ลากไฟล์มาวาง กด Ctrl+V หรือเลือกไฟล์</span>
+        <button class="go" id="pick">เลือกรูป</button>
+        <button id="restore" hidden>เปิดงานล่าสุด</button>
+        <button id="sample">ลองกับภาพตัวอย่าง</button>
+        <span id="msg" role="alert"></span>
+      </div>
+      <canvas id="cL" tabindex="0" aria-label="รูปก่อนแก้ ลากเพื่อวาดกล่องสี" hidden></canvas>
+    </div>
+    <div class="foot">
+      <div class="row"><button class="go" id="send" disabled>ส่งไปแก้ไขฝั่งขวา</button><button id="delL" hidden>ลบกล่องนี้</button></div>
+      <p class="soft" id="hintL">เริ่มจากใส่รูปก่อน</p>
+    </div>
+  </section>
+  <section class="pane" aria-label="หลังแก้">
+    <div><h2>2. หลังแก้: จัดตำแหน่งที่ต้องการ</h2><p class="soft">คลิกกล่องเพื่อย้าย ลากมุมเพื่อย่อหรือขยาย กดแม่กุญแจหลังป้ายสีเพื่อล็อค</p></div>
+    <div class="tools row">
+      <button id="frame" aria-pressed="false" disabled>ครอปทั้งภาพ</button>
+      <select id="ratio" aria-label="สัดส่วนครอป" hidden><option value="0">อิสระ</option><option value="orig">สัดส่วนเดิม</option><option value="0.8">4:5</option><option value="1">1:1</option><option value="0.5625">9:16</option><option value="1.7778">16:9</option></select>
+      <button id="lines" aria-pressed="true" disabled>แสดงกรอบสี</button>
+      <button id="resetAll" disabled>เริ่มจัดใหม่</button>
+    </div>
+    <div class="stage" id="stageR">
+      <p id="wait">เมื่อคลุมกล่องสีฝั่งซ้ายแล้ว กด “ส่งไปแก้ไขฝั่งขวา” รูปจะมาแสดงตรงนี้</p>
+      <canvas id="cR" tabindex="0" aria-label="รูปหลังแก้ ลากกล่องเพื่อย้ายตำแหน่ง" hidden></canvas>
+    </div>
+    <div class="foot">
+      <p id="info" class="soft">ยังไม่ได้เลือกกล่อง</p>
+      <div class="row" id="acts" hidden>
+        <button data-a="lock" class="sw" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="7" width="11" height="8" rx="1.5" fill="currentColor"/><path id="shk" d="M5 7V4.5a3 3 0 0 1 6 0V7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span id="lockt">ล็อค</span></button>
+        <button data-a="minus" aria-label="ย่อ">ย่อ −</button><button data-a="plus" aria-label="ขยาย">ขยาย +</button>
+        <button data-a="center">กลางภาพ</button><button data-a="crop" aria-pressed="false">ครอปในกล่อง</button>
+        <button data-a="reset">คืนค่าเดิม</button><button data-a="del">ลบออกจากภาพ</button>
+      </div>
+      <div id="zoomw" hidden><p class="soft" style="margin-bottom:6px">ย่อ ขยาย หรือย้ายสินค้านี้แบบไหน</p>
+        <div class="row"><button data-z="1">ซูมทั้งภาพ</button><button data-z="0">เฉพาะสินค้า</button><button id="cover" hidden>ปรับให้ฉากเต็มภาพ</button></div>
+        <p class="soft" id="zhint" style="margin-top:6px"></p></div>
+      <div id="cmdw" hidden><p class="soft" style="margin-bottom:6px">คำสั่งเพิ่มของกล่องนี้ (จะเขียนลงพรอมพ์ให้)</p><div class="row" id="cmds"></div></div>
+      <div class="row" id="gone"></div>
+    </div>
+  </section>
+</div>
+<style>
+#out{display:grid;grid-template-columns:minmax(260px,1fr) 2fr;gap:28px;padding:26px 20px 40px}
+#out ol{margin:10px 0 16px;padding-left:1.3em}#out li{margin:5px 0}
+#dl{display:grid;gap:8px;max-width:320px}
+pre{margin:10px 0 0;padding:16px;background:var(--hover);border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.6 inherit;font-family:inherit;max-height:440px;overflow:auto}
+dialog{border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);max-width:min(92vw,620px)}dialog img{max-width:100%;max-height:66vh;display:block;margin:12px auto}
+@media(max-width:860px){#out{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="out" aria-label="ส่งให้ Claude">
+  <div>
+    <h2>3. ส่งให้ Claude แก้</h2>
+    <ol><li>ดาวน์โหลดทั้งสองรูป</li><li>กลับไปแชทเดิมที่สร้างงานนี้ แล้วแนบรูปก่อนแก้ ตามด้วยรูปหลังแก้</li><li>กดคัดลอกพรอมพ์ไปวาง แล้วส่ง</li></ol>
+    <div id="dl"><button class="go" id="dB" disabled>ดาวน์โหลดรูปก่อนแก้</button><button class="go" id="dA" disabled>ดาวน์โหลดรูปหลังแก้</button></div>
+    <p class="soft" id="say" role="status" style="margin-top:10px"></p>
+  </div>
+  <div>
+    <div class="row"><h2>พรอมพ์อัตโนมัติ</h2><span class="sp"></span><button id="copy" disabled>คัดลอกพรอมพ์</button></div>
+    <pre id="prompt" tabindex="0">พรอมพ์จะเขียนให้เองเมื่อส่งกล่องไปฝั่งขวา</pre>
+  </div>
+</section>
+</main>
+<dialog id="dlg"><p>บัญชีนี้ดาวน์โหลดตรงไม่ได้ คลิกขวาที่รูป แล้วเลือก “บันทึกรูปภาพ”</p><img id="dimg" alt="รูปสำหรับบันทึก"><button id="dclose">ปิด</button></dialog>
+<script>
+{
+const $=id=>document.getElementById(id), cp=o=>JSON.parse(JSON.stringify(o));
+const T={
+ product:{n:'รูปสินค้า',c:'#f28c1e',cn:'ส้ม',t:'#000'}, logo:{n:'โลโก้แบรนด์',c:'#1e9be8',cn:'ฟ้า',t:'#000'},
+ head:{n:'Headline',c:'#22a84b',cn:'เขียว',t:'#000'}, sub:{n:'Sub headline',c:'#8a3ffc',cn:'ม่วง',t:'#fff'},
+ detail:{n:'ข้อความรายละเอียด',c:'#f2c900',cn:'เหลือง',t:'#000'}, cta:{n:'CTA',c:'#d92b22',cn:'แดง',t:'#fff'}};
+const KEYS=Object.keys(T);
+const C={
+ front:{n:'อยู่หน้าสุด ห้ามโดนบัง',p:'ให้อยู่ชั้นหน้าสุด ห้ามมีองค์ประกอบใดทับ'},
+ clear:{n:'เคลียร์พื้นหลัง',p:'ทำพื้นหลังด้านหลังกล่องนี้ให้เรียบ ไม่มีลวดลายหรือวัตถุรบกวน'},
+ contrast:{n:'อ่านให้ชัดขึ้น',p:'เพิ่มความต่างระหว่างสีตัวอักษรกับพื้นหลังให้อ่านชัด โดยไม่เปลี่ยนฟอนต์',not:['product']},
+ pop:{n:'ทำให้สินค้าเด่น',p:'ทำให้สินค้าเด่นขึ้นด้วยแสง เงา และพื้นที่ว่างรอบสินค้า โดยไม่เปลี่ยนสีหรือรูปทรงสินค้า',only:['product']},
+ lock:{n:'ห้ามแก้หน้าตา',p:'เปลี่ยนได้เฉพาะตำแหน่งและขนาด ห้ามเปลี่ยนสี ฟอนต์ หรือรายละเอียด'}};
+let img=null,blob=null,fname='aw',W=0,H=0,S={L:[],R:[],F:null,n:1},tool='product',selL=0,selR=0,active='L',crop=false,frameOn=false,showLines=true;
+let past=[],future=[],drag=null,guides=[],low=null,lowKey='',base=null,baseKey='';
+
+/* ---------- geometry ---------- */
+const same=(a,b)=>['x','y','w','h'].every(k=>Math.abs(a[k]-b[k])<.6);
+const full=()=>({x:0,y:0,w:W,h:H}), frame=()=>S.F||full();
+const getL=()=>S.L.find(b=>b.id===selL), getR=()=>S.R.find(b=>b.id===selR&&!b.del);
+const changed=r=>r.del||!same(r.a,r.src)||!same(r.crop,r.src);
+const inside=(p,r)=>p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h;
+const overlap=(a,b)=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>2&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>2;
+function name(b,list){const s=list.filter(q=>q.type===b.type).sort((p,q)=>p.id-q.id);return T[b.type].n+(s.length>1?' '+(s.findIndex(q=>q.id===b.id)+1):'')}
+function content(r){const s=Math.min(r.a.w/r.crop.w,r.a.h/r.crop.h),w=r.crop.w*s,h=r.crop.h*s;
+ return{x:['product','cta'].includes(r.type)?r.a.x+(r.a.w-w)/2:r.a.x,y:r.a.y+(r.a.h-h)/2,w,h}}
+/* scene zoom: the whole photo follows the product box; text, logo and CTA stay put */
+let drv=0;
+const prods=()=>S.R.filter(r=>!r.del&&!r.lock&&r.type==='product');
+const order=()=>{S.R=[...S.R.filter(r=>!r.lock),...S.R.filter(r=>r.lock)]};
+function sceneT(){if(!S.scene)return null;const L=prods(),r=L.find(q=>q.id===drv)||L[0];if(!r)return null;
+ const q=content(r),s=q.w/r.crop.w,t={s,x:q.x-r.crop.x*s,y:q.y-r.crop.y*s,r};return Math.abs(s-1)<.002&&Math.abs(t.x)<.6&&Math.abs(t.y)<.6?null:t}
+function sync(){if(!S.scene)return;const r=getR();if(r&&r.type==='product'&&!r.lock)drv=r.id;const L=prods();if(L.length<2)return;const d=L.find(q=>q.id===drv)||L[0],t=sceneT()||{s:1,x:0,y:0};
+ for(const q of L)if(q!==d)q.a={x:q.crop.x*t.s+t.x,y:q.crop.y*t.s+t.y,w:q.crop.w*t.s,h:q.crop.h*t.s}}
+function gaps(t){const F=frame(),g=[['ซ้าย',t.x-F.x],['ขวา',F.x+F.w-t.x-W*t.s],['บน',t.y-F.y],['ล่าง',F.y+F.h-t.y-H*t.s]];return g.filter(v=>v[1]>1.5)}
+function cover(){const t=sceneT();if(!t)return;const F=frame(),s=Math.max(t.s,F.w/W,F.h/H),c=t.r.crop,k=s/t.s,
+ cx=t.r.a.x+t.r.a.w/2,cy=t.r.a.y+t.r.a.h/2,x=Math.max(F.x+F.w-W*s,Math.min(F.x,cx-(cx-t.x)*k)),y=Math.max(F.y+F.h-H*s,Math.min(F.y,cy-(cy-t.y)*k));
+ t.r.a={x:x+c.x*s,y:y+c.y*s,w:c.w*s,h:c.h*s}}
+const HS=['nw','n','ne','e','se','s','sw','w'];
+const hp=(r,h)=>({x:r.x+(h.includes('w')?0:h.includes('e')?r.w:r.w/2),y:r.y+(h.includes('n')?0:h.includes('s')?r.h:r.h/2)});
+function hit(r,p,tol){return HS.find(h=>{const q=hp(r,h);return Math.abs(q.x-p.x)<tol&&Math.abs(q.y-p.y)<tol})}
+function resize(o,h,dx,dy,ratio,bound,min){
+ let l=o.x,t=o.y,r=o.x+o.w,b=o.y+o.h;
+ if(h.includes('w'))l=Math.min(l+dx,r-min);if(h.includes('e'))r=Math.max(r+dx,l+min);
+ if(h.includes('n'))t=Math.min(t+dy,b-min);if(h.includes('s'))b=Math.max(b+dy,t+min);
+ if(bound){l=Math.max(l,bound.x);t=Math.max(t,bound.y);r=Math.min(r,bound.x+bound.w);b=Math.min(b,bound.y+bound.h)}
+ let w=r-l,hh=b-t;
+ if(ratio){
+  if(h.length===2){if(bound?w/hh>ratio:Math.abs(w/o.w-1)<Math.abs(hh/o.h-1))w=hh*ratio;else hh=w/ratio}
+  else if(h==='n'||h==='s')w=hh*ratio;else hh=w/ratio;
+  if(bound){const maxW=h.includes('w')?o.x+o.w-bound.x:bound.x+bound.w-l,maxH=h.includes('n')?o.y+o.h-bound.y:bound.y+bound.h-t,f=Math.min(1,maxW/w,maxH/hh);w*=f;hh*=f}
+  if(h.includes('w'))l=r-w;if(h.includes('n'))t=b-hh}
+ return{x:l,y:t,w,h:hh}}
+
+/* ---------- drawing ---------- */
+function mk(w,h){const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c}
+function fillMap(){ // smooth rough fill for the holes left by moved pieces
+ const key=S.R.map(r=>Object.values(r.src).join()).join('|');if(key===lowKey&&low)return low;lowKey=key;
+ const s=Math.min(1,220/Math.max(W,H)),c=mk(W*s,H*s),w=c.width,h=c.height,x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,w,h);
+ const d=x.getImageData(0,0,w,h),p=d.data,m=new Uint8Array(w*h),f=new Float32Array(w*h*3);
+ for(const r of S.R){const x0=Math.max(0,Math.floor(r.src.x*w/W)-1),x1=Math.min(w-1,Math.ceil((r.src.x+r.src.w)*w/W)+1),y0=Math.max(0,Math.floor(r.src.y*h/H)-1),y1=Math.min(h-1,Math.ceil((r.src.y+r.src.h)*h/H)+1);
+  for(let j=y0;j<=y1;j++)m.fill(1,j*w+x0,j*w+x1+1)}
+ const av=[0,0,0];let n=0;for(let i=0;i<w*h;i++)if(!m[i]){n++;for(let k=0;k<3;k++)av[k]+=p[i*4+k]}
+ for(let i=0;i<w*h;i++)for(let k=0;k<3;k++)f[i*3+k]=m[i]?(n?av[k]/n:200):p[i*4+k];
+ for(let it=0;it<260;it++)for(let y=0;y<h;y++)for(let q=0;q<w;q++){const i=y*w+q;if(!m[i])continue;
+  const a=(q?i-1:i+1)*3,b=(q<w-1?i+1:i-1)*3,u=(y?i-w:i+w)*3,v=(y<h-1?i+w:i-w)*3,o=i*3;
+  for(let k=0;k<3;k++)f[o+k]+=1.85*((f[a+k]+f[b+k]+f[u+k]+f[v+k])/4-f[o+k])}
+ for(let i=0;i<w*h;i++)for(let k=0;k<3;k++)p[i*4+k]=f[i*3+k];
+ x.putImageData(d,0,0);return low=c}
+function getBase(){
+ const z=sceneT(),ch=S.R.filter(q=>z?q.del||q.lock||q.type!=='product':changed(q)),key=ch.map(r=>Object.values(r.src).join()).join('|');if(base&&key===baseKey)return base;baseKey=key;
+ base=mk(W,H);const x=base.getContext('2d');x.drawImage(img,0,0,W,H);if(!ch.length)return base;
+ const l=fillMap(),sx=l.width/W,sy=l.height/H;x.imageSmoothingQuality='high';
+ for(const{src:r}of ch){x.save();x.beginPath();x.rect(r.x,r.y,r.w,r.h);x.clip();x.drawImage(l,0,0,l.width,l.height,0,0,l.width/sx,l.height/sy);x.restore()}
+ return base}
+function mark(x,r,type,label,u,on,F,lock){
+ const t=T[type];x.save();x.fillStyle=t.c;x.globalAlpha=on?.08:.15;x.fillRect(r.x,r.y,r.w,r.h);x.globalAlpha=1;
+ x.lineWidth=(on?3.5:2.5)*u;x.strokeStyle=t.c;x.strokeRect(r.x,r.y,r.w,r.h);
+ x.font=`600 ${13*u}px "IBM Plex Sans Thai",Sarabun,sans-serif`;x.textBaseline='middle';
+ const lw=lock?26*u:0,tw=x.measureText(label).width+12*u,w=tw+lw,h=20*u,side=r.x+r.w+w<=F.x+F.w,lx=side?r.x+r.w:Math.max(F.x,Math.min(r.x-1.25*u,F.x+F.w-w)),ly=side?r.y-1.25*u:r.y-h<F.y?Math.max(F.y,r.y):r.y-h;
+ x.fillStyle=t.c;x.fillRect(lx,ly,tw,h);x.fillStyle=t.t;x.fillText(label,lx+6*u,ly+h/2+u*.5);
+ let hitbox=null;
+ if(lock){const on2=lock===2,a=lx+tw,c=a+13*u;hitbox={x:a,y:ly,w:lw,h};x.fillStyle=on2?'#161615':'#fff';x.fillRect(a,ly,lw,h);x.lineWidth=1.5*u;x.strokeStyle=t.c;x.strokeRect(a+.75*u,ly+.75*u,lw-1.5*u,h-1.5*u);
+  x.fillStyle=x.strokeStyle=on2?'#fff':'#161615';x.fillRect(c-5*u,ly+9.5*u,10*u,7*u);x.lineWidth=1.7*u;const o=on2?0:5.5*u;x.beginPath();x.moveTo(c-3*u+o,ly+9.5*u);x.lineTo(c-3*u+o,ly+6.5*u);x.arc(c+o,ly+6.5*u,3*u,Math.PI,0);x.lineTo(c+3*u+o,ly+(on2?9.5:7.5)*u);x.stroke()}
+ x.restore();return hitbox}
+function knobs(x,r,u,c,list=HS){x.save();x.lineWidth=2*u;x.strokeStyle=c;x.fillStyle='#fff';for(const h of list){const p=hp(r,h),s=5*u;x.fillRect(p.x-s,p.y-s,2*s,2*s);x.strokeRect(p.x-s,p.y-s,2*s,2*s)}x.restore()}
+function paintL(x,u,ui){
+ x.drawImage(img,0,0,W,H);
+ for(const b of S.L)mark(x,b.b,b.type,name(b,S.L),u,ui&&b.id===selL,full());
+ if(ui){const b=getL();if(b)knobs(x,b.b,u,T[b.type].c);if(drag&&drag.k==='new'&&drag.r)mark(x,drag.r,tool,T[tool].n,u,true,full())}}
+let locks=[];
+const lockAt=(p,e,k)=>{const m=(e.pointerType==='mouse'?3:10)/k;return frameOn?null:[...locks].reverse().find(l=>inside(p,{x:l.b.x-m,y:l.b.y-m,w:l.b.w+2*m,h:l.b.h+2*m}))};
+function paintR(x,u,ui){
+ const put=(r,on)=>{const b=mark(x,r.a,r.type,name(r,S.R),u,on,frame(),r.lock?2:ui&&!frameOn?1:0);if(ui&&b)locks.push({id:r.id,b})};if(ui)locks=[];
+ const lines=!ui||showLines,live=S.R.filter(r=>!r.del);
+ const z=sceneT();x.imageSmoothingQuality='high';
+ if(z){x.fillStyle='#d4d4d0';x.fillRect(0,0,W,H);x.save();x.beginPath();x.rect(0,0,W,H);x.clip();x.strokeStyle='#8d8d88';x.lineWidth=2*u;x.beginPath();for(let i=-H;i<W;i+=16*u){x.moveTo(i,H);x.lineTo(i+H,0)}x.stroke();x.drawImage(getBase(),z.x,z.y,W*z.s,H*z.s);x.restore()}
+ else x.drawImage(getBase(),0,0);
+ for(const r of live){if(z&&r.type==='product'&&!r.lock)continue;const q=content(r);
+  if(ui&&crop&&r.id===selR){const s=q.w/r.crop.w;x.globalAlpha=.35;x.drawImage(img,r.src.x,r.src.y,r.src.w,r.src.h,q.x-(r.crop.x-r.src.x)*s,q.y-(r.crop.y-r.src.y)*s,r.src.w*s,r.src.h*s);x.globalAlpha=1}
+  if(z||changed(r)||live.some(o=>o!==r&&changed(o)))x.drawImage(img,r.crop.x,r.crop.y,r.crop.w,r.crop.h,q.x,q.y,q.w,q.h)}
+ if(lines)for(const r of live)put(r,ui&&r.id===selR);
+ if(!ui)return;
+ const r=getR();if(r&&!frameOn){if(!lines)put(r,true);if(!r.lock)knobs(x,r.a,u,crop?'#000':T[r.type].c)}
+ x.fillStyle='#e6007e';for(const g of guides)g.v?x.fillRect(g.p-u/2,0,u,H):x.fillRect(0,g.p-u/2,W,u);
+ if(S.F||frameOn){const F=frame();x.fillStyle='#000a';x.beginPath();x.rect(0,0,W,H);x.rect(F.x,F.y,F.w,F.h);x.fill('evenodd');
+  if(frameOn){x.strokeStyle='#fff';x.lineWidth=2*u;x.strokeRect(F.x,F.y,F.w,F.h);knobs(x,F,u,'#000')}}}
+function fit(c,st,fn){
+ const cs=getComputedStyle(st),aw=st.clientWidth-parseFloat(cs.paddingLeft)*2,ah=Math.max(380,innerHeight-370),k=Math.min(aw/W,ah/H,1.5),d=Math.min(3,devicePixelRatio||1);
+ const cw=Math.round(W*k*d),chh=Math.round(H*k*d);if(c.width!==cw||c.height!==chh){c.width=cw;c.height=chh;c.style.width=W*k+'px';c.style.height=H*k+'px'}
+ const x=c.getContext('2d');x.setTransform(cw/W,0,0,chh/H,0,0);fn(x,1/k,true);c.k=k}
+let raf=0;const paint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(!img)return;fit($('cL'),$('stageL'),paintL);if(S.R.length)fit($('cR'),$('stageR'),paintR);if(drag)info()})};
+
+/* ---------- history and saving ---------- */
+const snap=()=>JSON.stringify(S);
+function commit(before){sync();if(before!==snap()){past.push(before);if(past.length>80)past.shift();future=[]}ui();save()}
+const act=f=>{const b=snap();f();commit(b)};
+function travel(a,b){if(!a.length||drag)return;b.push(snap());S=JSON.parse(a.pop());if(!getR())crop=false;ui();save()}
+const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('aw-fix-board',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+let saveT=0;function save(){if(!blob)return;clearTimeout(saveT);saveT=setTimeout(async()=>{try{(await idb()).transaction('s','readwrite').objectStore('s').put({blob,fname,S:cp(S)},'last')}catch{}},500)}
+async function last(){try{const d=await idb();return await new Promise(ok=>{const r=d.transaction('s').objectStore('s').get('last');r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)})}catch{return null}}
+
+/* ---------- loading ---------- */
+async function load(b,n,state){
+ $('msg').textContent='';
+ const url=URL.createObjectURL(b),i=new Image();i.src=url;
+ try{await i.decode();if(!i.naturalWidth)throw 0}catch{URL.revokeObjectURL(url);(img?$('say'):$('msg')).textContent='เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ JPG, PNG หรือ WebP';return}
+ const s=Math.min(1,4096/Math.max(i.naturalWidth,i.naturalHeight));
+ const c=mk(i.naturalWidth*s,i.naturalHeight*s),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(url);
+ img=c;W=c.width;H=c.height;blob=b;fname=(n||'aw').replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{M}\p{N} ._-]/gu,'').trim()||'aw';
+ S=state||{L:[],R:[],F:null,n:1,scene:true};past=[];future=[];selL=selR=0;crop=frameOn=false;low=base=null;lowKey=baseKey='';tool='product';$('say').textContent='';
+ ui();if(state)save()}
+const take=f=>{if(f)load(f,f.name)};
+
+/* ---------- interface ---------- */
+$('palette').innerHTML=KEYS.map((k,i)=>`<button class="sw" data-t="${k}" title="ปุ่มลัด ${i+1}"><i style="background:${T[k].c}"></i>${T[k].n}</button>`).join('');
+const pct=r=>{const F=frame();return r.w*r.h/(F.w*F.h)*100}, f1=n=>n<10?n.toFixed(1):Math.round(n);
+function info(){const r=getR(),pz=r&&r.type==='product'&&!r.lock&&!frameOn;
+ $('zoomw').hidden=!pz;$('cover').hidden=true;if(pz){const t=sceneT(),g=t?gaps(t):[];for(const b of document.querySelectorAll('[data-z]'))b.setAttribute('aria-pressed',(b.dataset.z==='1')===!!S.scene);
+  $('cover').hidden=!g.length;$('zhint').textContent=!S.scene?'ฉากหลังอยู่เท่าเดิม สินค้าอาจดูใหญ่ผิดจริงเมื่อเทียบกับของรอบข้าง'
+   :g.length?`ฉากไม่พอด้าน${g.map(v=>v[0]).join(', ')} (ลายทแยง) ต้องเติมพื้นหลังเพิ่ม`:t?`ฉากและสินค้า${t.s>=1?'ขยาย':'ย่อ'}พร้อมกัน ${t.s.toFixed(2)} เท่า ข้อความและโลโก้อยู่ที่เดิม`:'ฉากและสินค้าจะขยายพร้อมกัน สัดส่วนจริงไม่เพี้ยน'}
+ $('info').textContent=frameOn?`กรอบครอป ${Math.round(frame().w)}×${Math.round(frame().h)} px กด “ครอปทั้งภาพ” อีกครั้งเมื่อเสร็จ${S.R.some(q=>!q.del&&!(q.a.x>=frame().x-1&&q.a.y>=frame().y-1&&q.a.x+q.a.w<=frame().x+frame().w+1&&q.a.y+q.a.h<=frame().y+frame().h+1))?' ระวัง: มีกล่องถูกตัดขอบ':''}`
+ :r?`${name(r,S.R)}: พื้นที่ ${f1(r.src.w*r.src.h/(W*H)*100)}% → ${f1(pct(r.a))}% ของภาพ${r.lock?' ล็อคไว้ที่เลเยอร์บนสุด กดปลดล็อคก่อนถ้าจะปรับ':''}`:S.R.length?'คลิกกล่องบนรูปเพื่อแก้ไข':'ยังไม่ได้ส่งกล่องมาฝั่งนี้'}
+const edited=()=>!!S.F||S.R.some(r=>changed(r)||r.cmd.length);
+function stale(){return S.L.length!==S.R.length||S.L.some(b=>{const r=S.R.find(q=>q.id===b.id);return!r||!same(r.src,b.b)})}
+function ui(){
+ const has=!!img,on=has&&S.R.length>0,r=getR();
+ $('drop').hidden=has;$('cL').hidden=!has;$('cR').hidden=!on;$('wait').hidden=on;
+ $('undo').disabled=!past.length;$('redo').disabled=!future.length;$('change').disabled=!has;
+ for(const b of $('palette').children){b.disabled=!has;b.setAttribute('aria-pressed',has&&b.dataset.t===tool)}
+ $('delL').hidden=!getL();$('send').disabled=!S.L.length||!stale();$('send').textContent=S.R.length?'อัปเดตฝั่งขวา':'ส่งไปแก้ไขฝั่งขวา';
+ $('hintL').textContent=!has?'เริ่มจากใส่รูปก่อน':!S.L.length?`กำลังใช้สี${T[tool].cn} (${T[tool].n}) ลากคลุมบนรูปได้เลย`:stale()?`คลุมแล้ว ${S.L.length} กล่อง พร้อมส่งไปฝั่งขวา`:'ฝั่งขวาตรงกับฝั่งนี้แล้ว คลิกกล่องเพื่อปรับหรือลบได้';
+ for(const i of['frame','lines','resetAll'])$(i).disabled=!on;$('dA').disabled=$('copy').disabled=!on||!edited();$('dB').disabled=!S.L.length;
+ $('frame').setAttribute('aria-pressed',frameOn);$('ratio').hidden=!frameOn;$('lines').setAttribute('aria-pressed',showLines);
+ $('acts').hidden=$('cmdw').hidden=!on||!r||frameOn;
+ if(r){for(const b of $('acts').children)if(b.dataset.a!=='lock')b.disabled=!!r.lock;else b.setAttribute('aria-pressed',!!r.lock);$('lockt').textContent=r.lock?'ปลดล็อค':'ล็อค';
+  document.querySelector('[data-a=crop]').hidden=S.scene&&r.type==='product';document.querySelector('[data-a=crop]').setAttribute('aria-pressed',crop);
+  $('cmds').innerHTML=Object.entries(C).filter(([k,c])=>!(r.lock&&k==='front')&&!(c.only&&!c.only.includes(r.type))&&!(c.not&&c.not.includes(r.type))).map(([k,c])=>`<button data-c="${k}" aria-pressed="${r.cmd.includes(k)}">${c.n}</button>`).join('')}
+ $('gone').innerHTML=S.R.filter(q=>q.del).map(q=>`<button data-r="${q.id}">นำ ${name(q,S.R)} กลับมา</button>`).join('');
+ info();$('prompt').textContent=on&&edited()?prompt():on?'ยังไม่มีอะไรเปลี่ยน ลองย้ายหรือปรับกล่องฝั่งขวาก่อน':'พรอมพ์จะเขียนให้เองเมื่อส่งกล่องไปฝั่งขวา';paint()}
+
+/* ---------- prompt ---------- */
+function prompt(){
+ const F=frame(),R=n=>Math.round(n),pos=(r,o={x:0,y:0})=>`x ${R(r.x-o.x)}, y ${R(r.y-o.y)}, กว้าง ${R(r.w)}, สูง ${R(r.h)}`;
+ const live=S.R.filter(r=>!r.del),ttl=r=>`${name(r,S.R)} (กล่อง${T[r.type].cn})`;
+ const edit=[],keep=[],out0=[],held=[],z=sceneT();
+ for(const r of live){
+  if(!overlap(r.a,F)){out0.push(`- ${ttl(r)}`);continue}
+  if(!changed(r)&&!r.cmd.length){(r.lock?held:keep).push(`- ${ttl(r)}: ${pos(r.a,F)}`);continue}
+  const a=[`   ก่อน: ${pos(r.src)}`,`   หลัง: ${pos(r.a,F)}`],p0=r.src.w*r.src.h/(W*H)*100,p1=pct(r.a),q=content(r).w/r.crop.w;
+  if(!same(r.a,r.src)||S.F){const s=[];if(Math.abs(q-1)>.015)s.push(`${q>1?'ขยาย':'ย่อ'}เป็น ${q.toFixed(2)} เท่าของเดิม`);s.push(`พื้นที่กล่อง ${f1(p0)}% → ${f1(p1)}% ของภาพ`);if(r.type==='product'&&Math.abs(q-1)>.015)s.push(z&&!r.lock?'เป็นผลจากการซูมทั้งภาพ ไม่ใช่ขยายสินค้าเดี่ยวๆ':'เฉพาะสินค้า ฉากหลังและพร็อพอยู่เท่าเดิม');a.push('   ขนาด: '+s.join(', '))}
+  if(!same(r.crop,r.src)&&!(z&&r.type==='product'))a.push(`   ครอป: ใช้เฉพาะส่วน ${pos(r.crop)} ของรูปก่อนแก้`);
+  if(r.a.x<F.x-1||r.a.y<F.y-1||r.a.x+r.a.w>F.x+F.w+1||r.a.y+r.a.h>F.y+F.h+1)a.push('   หมายเหตุ: ตั้งใจให้บางส่วนเลยขอบภาพ');
+  if(r.lock)a.push('   ล็อค: คงที่ตามตำแหน่งหลังนี้ อยู่เลเยอร์บนสุด ไม่ขยายหรือขยับตามสินค้าและฉาก ห้ามมีอะไรบัง');
+  for(const k of r.cmd)a.push('   คำสั่ง: '+C[k].p+(k==='front'&&live.some(q=>q.lock)?' ยกเว้นกล่องที่ล็อคไว้':''));
+  edit.push(`${edit.length+1}. ${ttl(r)}\n${a.join('\n')}`)}
+ const del=S.R.filter(r=>r.del).map(r=>`- ${ttl(r)}: เดิมอยู่ที่ ${pos(r.src)}`);
+ const lap=live.some((r,i)=>live.some((q,j)=>j>i&&overlap(r.a,q.a)));
+ const out=[`ช่วยแก้ composition ของภาพ AW ตามรูปที่แนบ 2 รูป`,`รูปที่ 1 = ก่อนแก้ (กล่องสีบอกว่าตรงไหนคืออะไร)\nรูปที่ 2 = หลังแก้ (กล่องสีบอกตำแหน่งและขนาดที่ต้องการ)`,
+ `ขนาดภาพก่อนแก้ ${W}×${H} px\nขนาดภาพหลังแก้ ${R(F.w)}×${R(F.h)} px${S.F?` (ครอปจากภาพเดิม เริ่มที่ x ${R(F.x)}, y ${R(F.y)})`:''}\nพิกัดเริ่มจากมุมซ้ายบนของแต่ละรูป หน่วยเป็น px`];
+ out.push(`ขอบเขตการแก้
+- แก้เฉพาะจุดที่มีกล่องสีและอยู่ในรายการด้านล่างเท่านั้น
+- ทุกส่วนที่ไม่มีกล่องสีไม่ต้องแก้ ให้คงไว้เหมือนเดิมทั้งหน้าตา ขนาด และตำแหน่ง การไม่มีกล่องไม่ได้แปลว่าให้ลบหรือลืมใส่${z||S.F?`
+- ข้อยกเว้นเดียว: ${[z?'พร็อพและพื้นหลังในภาพถ่ายซูมตามฉาก':'',S.F?'ขอบภาพถูกครอปตามขนาดใหม่':''].filter(Boolean).join(' และ')}`:''}
+- ถ้าตำแหน่งใหม่ไปทับสิ่งที่ไม่มีกล่อง ให้แจ้งก่อน ห้ามย้ายหรือลบสิ่งนั้นเอง`);
+ if(z){const X0=Math.max(0,(F.x-z.x)/z.s),Y0=Math.max(0,(F.y-z.y)/z.s),X1=Math.min(W,(F.x+F.w-z.x)/z.s),Y1=Math.min(H,(F.y+F.h-z.y)/z.s),g=gaps(z);
+  out.push(`สำคัญ: ซูมภาพถ่ายทั้งฉาก ไม่ใช่ขยายเฉพาะสินค้า
+- ${z.s>=1?'ขยาย':'ย่อ'}ภาพถ่ายทั้งภาพ (สินค้า พร็อพ พื้นหลัง แสง เงา) พร้อมกันในอัตราเดียว ${z.s.toFixed(2)} เท่า เหมือน${z.s>=1?'ขยับกล้องเข้าใกล้':'ถอยกล้องออก'}
+- ภาพถ่ายหลังซูมมีขนาด ${R(W*z.s)}×${R(H*z.s)} px วางมุมซ้ายบนที่ x ${R(z.x-F.x)}, y ${R(z.y-F.y)} แล้วตัดส่วนที่เกินขอบทิ้ง
+- ส่วนของภาพเดิมที่ยังเห็น: ${pos({x:X0,y:Y0,w:X1-X0,h:Y1-Y0})}
+- สัดส่วนสินค้าเทียบกับของรอบข้างต้องเท่าเดิม ห้ามขยายสินค้าแยกจากฉาก
+- ข้อความ โลโก้ และ CTA เป็นคนละเลเยอร์ ไม่ซูมตามภาพ ให้วางตามพิกัดของแต่ละกล่อง ส่วนข้อความที่ไม่มีกล่องให้คงขนาดและตำแหน่งเดิม${g.length?`\n- ลายทแยงสีเทาคือส่วนที่ไม่มีภาพ ให้เติมพื้นหลังต่อให้เนียน: ${g.map(v=>`ด้าน${v[0]} ${R(v[1])} px`).join(', ')}`:''}`)}
+ if(edit.length)out.push('สิ่งที่ต้องแก้\n'+edit.join('\n'));
+ if(held.length)out.push('ล็อคไว้: อยู่เลเยอร์บนสุด ห้ามขยับ ห้ามเปลี่ยนขนาดตามสินค้าหรือฉาก และห้ามมีอะไรบัง\n'+held.join('\n'));
+ if(del.length)out.push('เอาออกจากภาพ แล้วเติมพื้นหลังให้เนียน\n'+del.join('\n'));
+ if(out0.length)out.push('อยู่นอกกรอบครอป จึงไม่มีในภาพใหม่\n'+out0.join('\n'));
+ if(keep.length)out.push(`${S.F?'คงขนาดเดิม วางตามพิกัดหลังครอป':'คงไว้ตำแหน่งเดิม'}\n`+keep.join('\n'));
+ if(lap)out.push('มีกล่องซ้อนกัน ลำดับชั้นจากหน้าไปหลัง: '+[...live].reverse().map(r=>name(r,S.R)).join(' > '));
+ out.push(`กติกา
+- กรอบสีและป้ายชื่อเป็นแค่ตัวบอกตำแหน่ง ห้ามใส่ลงในงานจริง
+- รูปที่ 2 เป็นภาพร่าง รอยต่อ พื้นหลังเบลอ และแผ่นสี่เหลี่ยมหลังข้อความ ไม่ใช่ดีไซน์ที่ต้องการ
+- ถ้าชิ้นที่ย้ายมีเศษขององค์ประกอบอื่นติดมา ให้ตัดเศษออกจากชิ้นที่ย้าย แต่องค์ประกอบนั้นต้องยังอยู่ครบที่เดิม
+- ถ้างานนี้สร้างไว้ในแชทนี้ ให้แก้ที่ไฟล์หรือเลเยอร์ต้นฉบับแล้วเรนเดอร์ใหม่ ไม่ตัดแปะจากภาพที่แนบ
+- ถ้าไม่มีต้นฉบับ ให้ถามขอรูปสินค้า โลโก้ และพื้นหลังเปล่าก่อน ห้ามวาดสินค้าหรือโลโก้ขึ้นใหม่
+- ห้ามเปลี่ยนข้อความ ตัวสะกด หรือสีแบรนด์
+- ข้อความให้จัดอยู่ในกล่องโดยไม่บีบหรือยืดตัวอักษร
+- เสร็จแล้วตรวจตำแหน่งทุกกล่องเทียบกับพิกัดด้านบน ก่อนส่งภาพที่ไม่มีกรอบสี`);
+ return out.join('\n\n')}
+
+/* ---------- pointer ---------- */
+const at=(c,e)=>{const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H}};
+const lim=(p)=>({x:Math.max(0,Math.min(W,p.x)),y:Math.max(0,Math.min(H,p.y))});
+$('cL').onpointerdown=e=>{if(e.button)return;active='L';const c=$('cL'),p=at(c,e),b=getL(),tol=(e.pointerType==='mouse'?10:20)/c.k;c.setPointerCapture(e.pointerId);
+ const h=b&&hit(b.b,p,tol);
+ drag=h?{k:'size',h,o:cp(b.b),b:b.b}:b&&inside(p,b.b)?{k:'move',o:cp(b.b),b:b.b}:{k:'new'};drag.p=p;drag.s=snap();drag.c='L'};
+$('cL').onpointermove=e=>{const c=$('cL'),p=at(c,e);if(!drag||drag.c!=='L'){const b=getL(),h=b&&hit(b.b,p,10/c.k);c.style.cursor=h?h+'-resize':b&&inside(p,b.b)?'move':'crosshair';return}
+ const dx=p.x-drag.p.x,dy=p.y-drag.p.y,o=drag.o;
+ if(drag.k==='new'){const a=lim(drag.p),b=lim(p);drag.r={x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)}}
+ else if(drag.k==='size')Object.assign(drag.b,resize(o,drag.h,dx,dy,0,full(),8/c.k));
+ else{drag.b.x=Math.max(0,Math.min(W-o.w,o.x+dx));drag.b.y=Math.max(0,Math.min(H-o.h,o.y+dy))}
+ paint()};
+function endL(){if(!drag||drag.c!=='L')return;const d=drag,k=$('cL').k;drag=null;
+ const tap=!d.r||d.r.w*k<8||d.r.h*k<8;
+ if(d.k==='new'){if(!tap){const b={id:S.n++,type:tool,b:d.r};S.L.push(b);selL=b.id}
+  else{const u=S.L.filter(b=>inside(d.p,b.b)).sort((a,b)=>a.b.w*a.b.h-b.b.w*b.b.h)[0];selL=u?u.id:0}}
+ else if(d.k==='move'&&d.s===snap()){const u=S.L.filter(b=>inside(d.p,b.b)).sort((a,b)=>a.b.w*a.b.h-b.b.w*b.b.h),i=u.findIndex(b=>b.id===selL);selL=u[(i+1)%u.length].id}
+ commit(d.s)}
+$('cL').onpointerup=endL;$('cL').onpointercancel=()=>{if(drag){S=JSON.parse(drag.s);drag=null;ui()}};
+
+$('cR').onpointerdown=e=>{if(e.button)return;active='R';const c=$('cR'),p=at(c,e),tol=(e.pointerType==='mouse'?10:20)/c.k,s=snap();c.setPointerCapture(e.pointerId);
+ const lk=lockAt(p,e,c.k);if(lk){drag=null;act(()=>{selR=lk.id;A.lock(S.R.find(q=>q.id===lk.id))});return}
+ if(frameOn){const F=frame(),h=hit(F,p,tol);drag=h?{k:'fsize',h,o:cp(F)}:inside(p,F)?{k:'fmove',o:cp(F)}:null;if(drag)Object.assign(drag,{p,s,c:'R'});return}
+ let r=getR(),h=r&&!r.lock&&hit(r.a,p,tol);
+ if(!h){if(!(r&&inside(p,r.a)&&crop)){const u=S.R.filter(q=>!q.del&&inside(p,q.a)&&!(q.lock&&r&&!r.lock&&inside(p,r.a))).sort((a,b)=>a.a.w*a.a.h-b.a.w*b.a.h)[0];if(!r||!inside(p,r.a)||u.a.w*u.a.h<r.a.w*r.a.h){if(!u||u.id!==selR)crop=false;r=u;selR=u?u.id:0}}}
+ drag=r&&!r.lock?{k:h?(crop?'crop':'size'):'move',h,o:cp(r.a),oc:cp(r.crop),r,p,s,c:'R'}:null;ui()};
+$('cR').onpointermove=e=>{const c=$('cR'),p=at(c,e);
+ if(!drag||drag.c!=='R'){const l=lockAt(p,e,c.k);c.title=l?(S.R.find(q=>q.id===l.id)?.lock?'ปลดล็อค':'ล็อค'):'';if(l){c.style.cursor='pointer';return}const g=getR(),r=frameOn?frame():g&&!g.lock?g.a:null,h=r&&hit(r,p,10/c.k);c.style.cursor=h?h+'-resize':(frameOn?inside(p,r):S.R.some(q=>!q.del&&!q.lock&&inside(p,q.a)))?'move':'default';return}
+ const dx=p.x-drag.p.x,dy=p.y-drag.p.y,o=drag.o,r=drag.r,min=14/c.k;guides=[];
+ if(drag.k==='fsize')S.F=resize(o,drag.h,dx,dy,ratio(),full(),60);
+ else if(drag.k==='fmove')S.F={...o,x:Math.max(0,Math.min(W-o.w,o.x+dx)),y:Math.max(0,Math.min(H-o.h,o.y+dy))};
+ else if(drag.k==='size')r.a=resize(o,drag.h,dx,dy,drag.h.length===2&&!e.shiftKey?o.w/o.h:0,null,min);
+ else if(drag.k==='crop'){const s=o.w/drag.oc.w,b={x:o.x-(drag.oc.x-r.src.x)*s,y:o.y-(drag.oc.y-r.src.y)*s,w:r.src.w*s,h:r.src.h*s};
+  r.a=resize(o,drag.h,dx,dy,0,b,min);r.crop={x:r.src.x+(r.a.x-b.x)/s,y:r.src.y+(r.a.y-b.y)/s,w:r.a.w/s,h:r.a.h/s}}
+ else{const n={...o,x:o.x+dx,y:o.y+dy};if(!e.altKey)snapTo(n,r,6/c.k);
+  n.x=Math.max(-n.w/2,Math.min(W-n.w/2,n.x));n.y=Math.max(-n.h/2,Math.min(H-n.h/2,n.y));r.a=n}
+ if(r)sync();paint()};
+function endR(){if(!drag||drag.c!=='R')return;const s=drag.s,d=drag;drag=null;guides=[];if(d.k==='move'&&s===snap()){const q=S.R.find(q=>q.lock&&!q.del&&inside(d.p,q.a));if(q)selR=q.id}if(S.F&&same(S.F,full()))S.F=null;commit(s)}
+$('cR').onpointerup=endR;$('cR').onpointercancel=()=>{if(drag){S=JSON.parse(drag.s);drag=null;guides=[];ui()}};
+function snapTo(n,r,tol){const F=frame(),X=[F.x+F.w/2],Y=[F.y+F.h/2];
+ for(const q of S.R)if(q!==r&&!q.del){X.push(q.a.x,q.a.x+q.a.w,q.a.x+q.a.w/2);Y.push(q.a.y,q.a.y+q.a.h)}
+ for(const[ax,sz,L,v]of[['x','w',X,1],['y','h',Y,0]]){let best=null;for(const t of L)for(const f of[0,.5,1]){const d=t-(n[ax]+n[sz]*f);if(Math.abs(d)<tol&&(!best||Math.abs(d)<Math.abs(best.d)))best={d,t}}
+  if(best){n[ax]+=best.d;guides.push({v,p:best.t})}}}
+const ratio=()=>$('ratio').value==='orig'?W/H:+$('ratio').value;
+
+/* ---------- actions ---------- */
+$('palette').onclick=e=>{const b=e.target.closest('button');if(b){tool=b.dataset.t;selL=0;active='L';ui()}};
+$('pick').onclick=$('change').onclick=()=>$('file').click();
+$('file').onchange=e=>{take(e.target.files[0]);e.target.value=''};
+addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});
+addEventListener('dragleave',()=>$('drop').classList.remove('over'));
+addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('over');take(e.dataTransfer.files[0])});
+addEventListener('paste',e=>{const f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));if(f)take(f)});
+$('undo').onclick=()=>travel(past,future);$('redo').onclick=()=>travel(future,past);
+function sendR(){act(()=>{S.R=S.R.filter(r=>S.L.some(b=>b.id===r.id));
+ for(const b of S.L){const i=S.R.findIndex(r=>r.id===b.id);if(i>=0&&same(S.R[i].src,b.b))continue;
+  const n={id:b.id,type:b.type,src:cp(b.b),crop:cp(b.b),a:cp(b.b),del:false,lock:i>=0&&!!S.R[i].lock,cmd:i>=0?S.R[i].cmd:[]};
+  if(i>=0)S.R[i]=n;else{const k=S.R.findIndex(r=>KEYS.indexOf(r.type)>KEYS.indexOf(b.type));k<0?S.R.push(n):S.R.splice(k,0,n)}}
+ order();selL=0;crop=false});if(matchMedia('(max-width:860px)').matches)$('stageR').scrollIntoView({block:'center'})}
+$('send').onclick=sendR;
+const delL=()=>act(()=>{S.L=S.L.filter(b=>b.id!==selL);selL=0});$('delL').onclick=delL;
+$('frame').onclick=()=>{frameOn=!frameOn;crop=false;active='R';ui()};
+$('ratio').onchange=()=>act(()=>{const q=ratio();if(!q)return;const F=frame();let w=F.w,h=w/q;if(h>H){h=H;w=h*q}const cx=F.x+F.w/2,cy=F.y+F.h/2;S.F={x:Math.max(0,Math.min(W-w,cx-w/2)),y:Math.max(0,Math.min(H-h,cy-h/2)),w,h};if(same(S.F,full()))S.F=null});
+$('lines').onclick=()=>{showLines=!showLines;ui()};
+$('resetAll').onclick=()=>act(()=>{for(const r of S.R){r.a=cp(r.src);r.crop=cp(r.src);r.del=r.lock=false;r.cmd=[]}S.R.sort((a,b)=>KEYS.indexOf(a.type)-KEYS.indexOf(b.type));S.F=null;crop=frameOn=false});
+const scale=(r,f)=>{const a=r.a;r.a={x:a.x-a.w*(f-1)/2,y:a.y-a.h*(f-1)/2,w:a.w*f,h:a.h*f}};
+const A={lock:r=>{r.lock=!r.lock;crop=false;r.cmd=r.cmd.filter(c=>c!=='front');order()},minus:r=>scale(r,1/1.05),plus:r=>scale(r,1.05),center:r=>{const F=frame();r.a.x=F.x+(F.w-r.a.w)/2},crop:r=>{crop=!crop;if(crop)r.a=content(r)},
+ reset:r=>{r.a=cp(r.src);r.crop=cp(r.src);crop=false},del:r=>{r.del=true;selR=0;crop=false}};
+$('acts').onclick=e=>{const b=e.target.closest('button'),r=getR();if(b&&r)act(()=>A[b.dataset.a](r))};
+for(const b of document.querySelectorAll('[data-z]'))b.onclick=()=>act(()=>{S.scene=b.dataset.z==='1';crop=false});
+$('cover').onclick=()=>act(cover);
+$('cmds').onclick=e=>{const k=e.target.closest('button')?.dataset.c,r=getR();if(k&&r){act(()=>{if(r.cmd.includes(k))r.cmd=r.cmd.filter(c=>c!==k);else{r.cmd.push(k);if(k==='front'){for(const q of S.R)if(q!==r)q.cmd=q.cmd.filter(c=>c!=='front');S.R=[...S.R.filter(q=>q!==r),r];order()}}});document.querySelector(`[data-c=${k}]`)?.focus()}};
+$('gone').onclick=e=>{const b=e.target.closest('button');if(b)act(()=>{const r=S.R.find(q=>q.id===+b.dataset.r);r.del=false;selR=r.id})};
+addEventListener('keydown',e=>{if(!img||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const k=e.key;
+ if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();e.shiftKey?travel(future,past):travel(past,future);return}
+ if((e.ctrlKey||e.metaKey)&&e.code==='KeyY'){e.preventDefault();travel(future,past);return}
+ if(e.ctrlKey||e.metaKey||e.altKey||drag)return;
+ if(/^Digit[1-6]$/.test(e.code)){tool=KEYS[e.code[5]-1];selL=0;active='L';ui();return}
+ if(k==='Escape'){crop=frameOn=false;selL=selR=0;ui();return}
+ const L=active==='L'&&getL(),R=active==='R'&&!frameOn&&getR();
+ if(k==='Delete'||k==='Backspace'){if(L)delL();else if(R&&!R.lock)act(()=>A.del(R));return}
+ const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[k];
+ if(m&&(L||R&&!R.lock)&&!/PRE/.test(e.target.tagName)){e.preventDefault();const s=e.shiftKey?10:1;act(()=>{const a=L?L.b:R.a;a.x+=m[0]*s;a.y+=m[1]*s;if(L){a.x=Math.max(0,Math.min(W-a.w,a.x));a.y=Math.max(0,Math.min(H-a.h,a.y))}})}});
+
+/* ---------- export ---------- */
+async function render(after){try{await document.fonts.load('600 20px "IBM Plex Sans Thai"','กA')}catch{}
+ const F=after?frame():full(),c=mk(F.w,F.h),x=c.getContext('2d');x.translate(-F.x,-F.y);(after?paintR:paintL)(x,Math.max(W,600)/640,false);
+ return new Promise(ok=>c.toBlob(ok,'image/jpeg',.93))}
+async function dl(after){const b=await render(after),n=`${fname}_${after?'after':'before'}.jpg`;
+ if(window.claude?.use){let d=null;try{d=await Promise.race([claude.use('downloads'),new Promise(r=>setTimeout(r,4000,null))])}catch{}
+  if(d){try{await d.save({filename:n,data:b});$('say').textContent=`บันทึก ${n} แล้ว`}catch{$('say').textContent='ยังไม่ได้บันทึกรูป กดดาวน์โหลดอีกครั้งได้'}return}
+  $('dimg').src=URL.createObjectURL(b);$('dlg').showModal();return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),20000);$('say').textContent=`ดาวน์โหลด ${n} แล้ว`}
+$('dB').onclick=()=>dl(false);$('dA').onclick=()=>dl(true);$('dclose').onclick=()=>$('dlg').close();
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('prompt').textContent);$('copy').textContent='คัดลอกแล้ว';setTimeout(()=>$('copy').textContent='คัดลอกพรอมพ์',1800)}catch{getSelection().selectAllChildren($('prompt'));$('say').textContent='กด Ctrl+C เพื่อคัดลอกข้อความที่เลือกไว้'}};
+
+/* ---------- practice image ---------- */
+$('sample').onclick=async()=>{try{await Promise.all(['400','600','700'].map(w=>document.fonts.load(w+' 40px "IBM Plex Sans Thai"','กA')))}catch{}
+ const c=mk(1080,1350),x=c.getContext('2d'),R=(a,b,w,h,r,f)=>{x.fillStyle=f;x.beginPath();x.roundRect(a,b,w,h,r);x.fill()},G=(a,b,p,q,...s)=>{const g=x.createLinearGradient(a,b,p,q);s.forEach((v,i)=>g.addColorStop(i/(s.length-1),v));return g},t=(s,a,b,f,col)=>{x.font=f+' "IBM Plex Sans Thai",sans-serif';x.fillStyle=col;x.fillText(s,a,b)};
+ R(0,0,1080,1350,0,G(0,0,1080,900,'#f3d9c4','#d9a98a'));R(0,980,1080,370,0,G(0,980,0,1350,'#8a5a41','#6b4230'));
+ for(let i=0;i<5;i++)R(640+i*86,120,60,560,30,G(0,120,0,680,'#e9c3a8','#c98f6d'));
+ x.fillStyle='#4b2c1f55';x.beginPath();x.ellipse(650,1075,150,22,0,0,7);x.fill();
+ R(540,800,220,270,44,G(540,0,760,0,'#2f3b45','#56656f','#26313a'));R(562,826,176,176,88,'#172026');R(606,870,88,88,44,G(606,870,694,958,'#8796a0','#39464f'));R(626,1026,48,10,5,'#e8eef1');
+ t('PODO',80,130,'700 52px','#3a2218');t('เสียงแน่น พกง่าย ไปได้ทุกที่',80,250,'500 36px','#7a4a34');t('ลำโพงจิ๋ว เสียงใหญ่',80,350,'700 84px','#3a2218');
+ t('กันน้ำ · แบตอึด 12 ชั่วโมง · น้ำหนักเบา',80,420,'400 32px','#5b3626');R(80,1000,520,92,46,'#c2410c');t('ดูรายละเอียดเพิ่มเติม',150,1058,'600 38px','#fff');
+ const B=(type,a,b,w,h)=>({type,b:{x:a,y:b,w,h}}),L=[B('product',520,780,260,315),B('logo',68,76,172,74),B('sub',68,206,480,62),B('head',68,272,740,100),B('detail',68,380,570,60),B('cta',76,994,530,104)].map((b,i)=>({id:i+1,...b}));
+ c.toBlob(b=>load(b,'sample_aw.png',{L,R:[],F:null,n:7,scene:true}).then(()=>{sendR();past=[];ui()}))};
+
+const ro=new ResizeObserver(paint);ro.observe($('stageL'));ro.observe($('stageR'));
+document.fonts?.ready.then(paint);
+ui();last().then(d=>{if(d&&!img){$('restore').hidden=false;$('restore').onclick=()=>load(d.blob,d.fname,d.S)}});
+}
+</script>
+</body>
+</html>
