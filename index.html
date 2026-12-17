@@ -43,7 +43,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
 @media(max-width:860px){#board{display:block}.pane{display:block}.pane+.pane{border-left:0}.foot{min-height:0}.pane>.stage{padding:14px;min-height:300px}}
 </style>
 <header class="row">
-  <h1>Fix Compos</h1><span class="soft">v1.7</span><span class="sp"></span><span class="soft" id="count"></span>
+  <h1>Fix Compos</h1><span class="soft">v1.8</span><span class="sp"></span><span class="soft" id="count"></span>
   <input type="file" id="file" accept="image/*" multiple hidden>
 </header>
 <main>
@@ -88,6 +88,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
       <button id="frame" aria-pressed="false" disabled>ครอปทั้งภาพ</button>
       <select id="ratio" aria-label="สัดส่วนครอป" hidden><option value="0">อิสระ</option><option value="orig">สัดส่วนเดิม</option><option value="0.8">4:5</option><option value="1">1:1</option><option value="0.5625">9:16</option><option value="1.7778">16:9</option></select>
       <button id="lines" aria-pressed="true" disabled>แสดงกรอบสี</button>
+      <button id="grid" aria-pressed="true" disabled>เส้น Grid 50px</button>
       <button id="resetAll" disabled>เริ่มจัดใหม่</button>
     </div>
     <div class="stage" id="stageR">
@@ -139,12 +140,13 @@ const $=id=>document.getElementById(id), cp=o=>JSON.parse(JSON.stringify(o));
 const T={
  product:{n:'รูปสินค้า',c:'#f28c1e',cn:'ส้ม',t:'#000'}, logo:{n:'โลโก้แบรนด์',c:'#1e9be8',cn:'ฟ้า',t:'#000'},
  head:{n:'Headline',c:'#22a84b',cn:'เขียว',t:'#000'}, sub:{n:'Sub headline',c:'#8a3ffc',cn:'ม่วง',t:'#fff'},
- detail:{n:'ข้อความรายละเอียด',c:'#f2c900',cn:'เหลือง',t:'#000'}, cta:{n:'CTA',c:'#d92b22',cn:'แดง',t:'#fff'}};
+ detail:{n:'ข้อความรายละเอียด',c:'#f2c900',cn:'เหลือง',t:'#000'}, cta:{n:'CTA',c:'#d92b22',cn:'แดง',t:'#fff'},
+ icon:{n:'Icon',c:'#ff7ac6',cn:'ชมพู',t:'#000'}};
 const KEYS=Object.keys(T);
 const C={
  front:{n:'อยู่หน้าสุด ห้ามโดนบัง',p:'ให้อยู่ชั้นหน้าสุด ห้ามมีองค์ประกอบใดทับ'},
  clear:{n:'เคลียร์พื้นหลัง',p:'ทำพื้นหลังด้านหลังกล่องนี้ให้เรียบ ไม่มีลวดลายหรือวัตถุรบกวน'},
- contrast:{n:'อ่านให้ชัดขึ้น',p:'เพิ่มความต่างระหว่างสีตัวอักษรกับพื้นหลังให้อ่านชัด โดยไม่เปลี่ยนฟอนต์',not:['product']},
+ contrast:{n:'อ่านให้ชัดขึ้น',p:'เพิ่มความต่างระหว่างสีตัวอักษรกับพื้นหลังให้อ่านชัด โดยไม่เปลี่ยนฟอนต์',not:['product','icon']},
  pop:{n:'ทำให้สินค้าเด่น',p:'ทำให้สินค้าเด่นขึ้นด้วยแสง เงา และพื้นที่ว่างรอบสินค้า โดยไม่เปลี่ยนสีหรือรูปทรงสินค้า',only:['product']},
  lock:{n:'ห้ามแก้หน้าตา',p:'เปลี่ยนได้เฉพาะตำแหน่งและขนาด ห้ามเปลี่ยนสี ฟอนต์ หรือรายละเอียด'}};
 let img=null,blob=null,fname='aw',W=0,H=0,S={L:[],R:[],F:null,n:1},tool='product',selL=0,selR=0,active='L',crop=false,frameOn=false,showLines=true;
@@ -159,7 +161,7 @@ const inside=(p,r)=>p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h;
 const overlap=(a,b)=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>2&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>2;
 function name(b,list){const s=list.filter(q=>q.type===b.type).sort((p,q)=>p.id-q.id);return T[b.type].n+(s.length>1?' '+(s.findIndex(q=>q.id===b.id)+1):'')}
 function content(r){const s=Math.min(r.a.w/r.crop.w,r.a.h/r.crop.h),w=r.crop.w*s,h=r.crop.h*s;
- return{x:['product','cta'].includes(r.type)?r.a.x+(r.a.w-w)/2:r.a.x,y:r.a.y+(r.a.h-h)/2,w,h}}
+ return{x:['product','cta','icon'].includes(r.type)?r.a.x+(r.a.w-w)/2:r.a.x,y:r.a.y+(r.a.h-h)/2,w,h}}
 /* scene zoom: the whole photo follows the product box; text, logo and CTA stay put */
 let drv=0;
 const prods=()=>S.R.filter(r=>!r.del&&!r.lock&&r.type==='product');
@@ -211,21 +213,23 @@ function getBase(){
  return base}
 function mark(x,r,type,label,u,on,F,lock){
  const t=T[type];x.save();x.fillStyle=t.c;x.globalAlpha=on?.08:.15;x.fillRect(r.x,r.y,r.w,r.h);x.globalAlpha=1;
- x.lineWidth=(on?3.5:2.5)*u;x.strokeStyle=t.c;x.strokeRect(r.x,r.y,r.w,r.h);
- x.font=`600 ${13*u}px "IBM Plex Sans Thai",Sarabun,sans-serif`;x.textBaseline='middle';
+ x.lineWidth=(on?2:1.25)*u;x.strokeStyle=t.c;x.strokeRect(r.x,r.y,r.w,r.h);
+ u*=.77;x.font=`600 ${13*u}px "IBM Plex Sans Thai",Sarabun,sans-serif`;x.textBaseline='middle';
  const lw=lock?26*u:0,tw=x.measureText(label).width+12*u,w=tw+lw,h=20*u,side=r.x+r.w+w<=F.x+F.w,lx=side?r.x+r.w:Math.max(F.x,Math.min(r.x-1.25*u,F.x+F.w-w)),ly=side?r.y-1.25*u:r.y-h<F.y?Math.max(F.y,r.y):r.y-h;
  x.fillStyle=t.c;x.fillRect(lx,ly,tw,h);x.fillStyle=t.t;x.fillText(label,lx+6*u,ly+h/2+u*.5);
  let hitbox=null;
  if(lock){const on2=lock===2,a=lx+tw,c=a+13*u;hitbox={x:a,y:ly,w:lw,h};x.fillStyle=on2?'#161615':'#fff';x.fillRect(a,ly,lw,h);x.lineWidth=1.5*u;x.strokeStyle=t.c;x.strokeRect(a+.75*u,ly+.75*u,lw-1.5*u,h-1.5*u);
   x.fillStyle=x.strokeStyle=on2?'#fff':'#161615';x.fillRect(c-5*u,ly+9.5*u,10*u,7*u);x.lineWidth=1.7*u;const o=on2?0:5.5*u;x.beginPath();x.moveTo(c-3*u+o,ly+9.5*u);x.lineTo(c-3*u+o,ly+6.5*u);x.arc(c+o,ly+6.5*u,3*u,Math.PI,0);x.lineTo(c+3*u+o,ly+(on2?9.5:7.5)*u);x.stroke()}
  x.restore();return hitbox}
-function knobs(x,r,u,c,list=HS){x.save();x.lineWidth=2*u;x.strokeStyle=c;x.fillStyle='#fff';for(const h of list){const p=hp(r,h),s=5*u;x.fillRect(p.x-s,p.y-s,2*s,2*s);x.strokeRect(p.x-s,p.y-s,2*s,2*s)}x.restore()}
+function knobs(x,r,u,c,list=HS){x.save();x.lineWidth=1.5*u;x.strokeStyle=c;x.fillStyle='#fff';for(const h of list){const p=hp(r,h),s=4*u;x.fillRect(p.x-s,p.y-s,2*s,2*s);x.strokeRect(p.x-s,p.y-s,2*s,2*s)}x.restore()}
 function paintL(x,u,ui){
  x.drawImage(img,0,0,W,H);
  for(const b of S.L)mark(x,b.b,b.type,name(b,S.L),u,ui&&b.id===selL,full());
  if(ui){const b=getL();if(b)knobs(x,b.b,u,T[b.type].c);if(drag&&drag.k==='new'&&drag.r)mark(x,drag.r,tool,T[tool].n,u,true,full())}}
+const GM=50;let gridOn=true;try{gridOn=localStorage.getItem('fix-compos-grid')!=='0'}catch{}
+const gridBox=()=>{const F=frame();return gridOn&&F.w>GM*2&&F.h>GM*2?{x:F.x+GM,y:F.y+GM,w:F.w-GM*2,h:F.h-GM*2}:null};
 let locks=[];
-const lockAt=(p,e,k)=>{const m=(e.pointerType==='mouse'?3:10)/k;return frameOn?null:[...locks].reverse().find(l=>inside(p,{x:l.b.x-m,y:l.b.y-m,w:l.b.w+2*m,h:l.b.h+2*m}))};
+const lockAt=(p,e,k)=>{const m=(e.pointerType==='mouse'?5:12)/k;return frameOn?null:[...locks].reverse().find(l=>inside(p,{x:l.b.x-m,y:l.b.y-m,w:l.b.w+2*m,h:l.b.h+2*m}))};
 function paintR(x,u,ui){
  const put=(r,on)=>{const b=mark(x,r.a,r.type,name(r,S.R),u,on,frame(),r.lock?2:ui&&!frameOn?1:0);if(ui&&b)locks.push({id:r.id,b})};if(ui)locks=[];
  const lines=!ui||showLines,live=S.R.filter(r=>!r.del);
@@ -238,6 +242,7 @@ function paintR(x,u,ui){
  if(lines)for(const r of live)put(r,ui&&r.id===selR);
  if(!ui)return;
  const r=getR();if(r&&!frameOn){if(!lines)put(r,true);if(!r.lock)knobs(x,r.a,u,crop?'#000':T[r.type].c)}
+ const gb=gridBox();if(gb){x.save();x.lineWidth=2.5*u;x.strokeStyle='#ffffffb0';x.strokeRect(gb.x,gb.y,gb.w,gb.h);x.lineWidth=u;x.strokeStyle='#0093a8';x.setLineDash([6*u,4*u]);x.strokeRect(gb.x,gb.y,gb.w,gb.h);x.restore()}
  x.fillStyle='#e6007e';for(const g of guides)g.v?x.fillRect(g.p-u/2,0,u,H):x.fillRect(0,g.p-u/2,W,u);
  if(S.F||frameOn){const F=frame();x.fillStyle='#000a';x.beginPath();x.rect(0,0,W,H);x.rect(F.x,F.y,F.w,F.h);x.fill('evenodd');
   if(frameOn){x.strokeStyle='#fff';x.lineWidth=2*u;x.strokeRect(F.x,F.y,F.w,F.h);knobs(x,F,u,'#000')}}}
@@ -323,7 +328,7 @@ function ui(){
  for(const b of $('palette').children){b.disabled=!has;b.setAttribute('aria-pressed',has&&b.dataset.t===tool)}
  $('delL').hidden=!getL();$('send').disabled=!S.L.length||!stale();$('send').textContent=S.R.length?'อัปเดตฝั่งขวา':'ส่งไปแก้ไขฝั่งขวา';
  $('hintL').textContent=!has?'เริ่มจากใส่รูปก่อน':!S.L.length?`กำลังใช้สี${T[tool].cn} (${T[tool].n}) ลากคลุมบนรูปได้เลย`:stale()?`คลุมแล้ว ${S.L.length} กล่อง พร้อมส่งไปฝั่งขวา`:'ฝั่งขวาตรงกับฝั่งนี้แล้ว คลิกกล่องเพื่อปรับหรือลบได้';
- for(const i of['frame','lines','resetAll'])$(i).disabled=!on;$('dA').disabled=$('copy').disabled=!on||!edited();$('dB').disabled=!S.L.length;
+ $('grid').setAttribute('aria-pressed',gridOn);for(const i of['frame','lines','grid','resetAll'])$(i).disabled=!on;$('dA').disabled=$('copy').disabled=!on||!edited();$('dB').disabled=!S.L.length;
  $('frame').setAttribute('aria-pressed',frameOn);$('ratio').hidden=!frameOn;$('lines').setAttribute('aria-pressed',showLines);
  $('acts').hidden=$('cmdw').hidden=!on||!r||frameOn;
  if(r){for(const b of $('acts').children)if(b.dataset.a!=='lock')b.disabled=!!r.lock;else b.setAttribute('aria-pressed',!!r.lock);$('lockt').textContent=r.lock?'ปลดล็อค':'ล็อค';
@@ -352,7 +357,7 @@ function prompt(){
  const out=[`ช่วยแก้ composition ของภาพ AW ตามรูปที่แนบ 2 รูป`,`รูปที่ 1 = ก่อนแก้ (กล่องสีบอกว่าตรงไหนคืออะไร)\nรูปที่ 2 = หลังแก้ (กล่องสีบอกตำแหน่งและขนาดที่ต้องการ)`,
  `ขนาดภาพก่อนแก้ ${W}×${H} px\nขนาดภาพหลังแก้ ${R(F.w)}×${R(F.h)} px${S.F?` (ครอปจากภาพเดิม เริ่มที่ x ${R(F.x)}, y ${R(F.y)})`:''}\nพิกัดเริ่มจากมุมซ้ายบนของแต่ละรูป หน่วยเป็น px`];
  out.push(`กล่องคลุมไม่ครบ ให้ถือว่าคลุมทั้งชิ้นเสมอ
-- กล่องสีบอกว่าหมายถึงชิ้นไหน ไม่ใช่เส้นตัด ถ้ากล่องตัดโดนบางตัวอักษร บางบรรทัด หรือบางส่วนของสินค้า โลโก้ ปุ่ม ให้นับเป็นทั้งชิ้นนั้น
+- กล่องสีบอกว่าหมายถึงชิ้นไหน ไม่ใช่เส้นตัด ถ้ากล่องตัดโดนบางตัวอักษร บางบรรทัด หรือบางส่วนของสินค้า โลโก้ ไอคอน ปุ่ม ให้นับเป็นทั้งชิ้นนั้น
 - ย้าย ย่อ ขยาย หรือเอาออกทั้งชิ้นไปด้วยกัน ห้ามตัดส่วนที่ล้นกล่องทิ้ง และห้ามเหลือเศษไว้ที่ตำแหน่งเดิม
 - ใช้อัตราย่อหรือขยายและตำแหน่งของกล่องเป็นหลัก ส่วนที่ล้นให้ต่อออกไปตามรูปเดิม ถ้าชนขอบภาพหรือทับชิ้นอื่น ให้ย่อทั้งชิ้นลงเล็กน้อยจนพอดี
 - ดูชื่อบนป้ายสีว่ากล่องหมายถึงชิ้นไหน ชิ้นอื่นที่แค่โดนขอบกล่องไม่นับ
@@ -368,7 +373,7 @@ function prompt(){
 - ภาพถ่ายหลังซูมมีขนาด ${R(W*z.s)}×${R(H*z.s)} px วางมุมซ้ายบนที่ x ${R(z.x-F.x)}, y ${R(z.y-F.y)} แล้วตัดส่วนที่เกินขอบทิ้ง
 - ส่วนของภาพเดิมที่ยังเห็น: ${pos({x:X0,y:Y0,w:X1-X0,h:Y1-Y0})}
 - สัดส่วนสินค้าเทียบกับของรอบข้างต้องเท่าเดิม ห้ามขยายสินค้าแยกจากฉาก
-- ข้อความ โลโก้ และ CTA เป็นคนละเลเยอร์ ไม่ซูมตามภาพ ให้วางตามพิกัดของแต่ละกล่อง ส่วนข้อความที่ไม่มีกล่องให้คงขนาดและตำแหน่งเดิม${g.length?`\n- ลายทแยงสีเทาคือส่วนที่ไม่มีภาพ ให้เติมพื้นหลังต่อให้เนียน: ${g.map(v=>`ด้าน${v[0]} ${R(v[1])} px`).join(', ')}`:''}`)}
+- ข้อความ โลโก้ ไอคอน และ CTA เป็นคนละเลเยอร์ ไม่ซูมตามภาพ ให้วางตามพิกัดของแต่ละกล่อง ส่วนข้อความที่ไม่มีกล่องให้คงขนาดและตำแหน่งเดิม${g.length?`\n- ลายทแยงสีเทาคือส่วนที่ไม่มีภาพ ให้เติมพื้นหลังต่อให้เนียน: ${g.map(v=>`ด้าน${v[0]} ${R(v[1])} px`).join(', ')}`:''}`)}
  if(edit.length)out.push('สิ่งที่ต้องแก้\n'+edit.join('\n'));
  if(held.length)out.push('ล็อคไว้: อยู่เลเยอร์บนสุด ห้ามขยับ ห้ามเปลี่ยนขนาดตามสินค้าหรือฉาก และห้ามมีอะไรบัง\n'+held.join('\n'));
  if(del.length)out.push('เอาออกจากภาพ แล้วเติมพื้นหลังให้เนียน\n'+del.join('\n'));
@@ -425,7 +430,7 @@ $('cR').onpointermove=e=>{const c=$('cR'),p=at(c,e);
  if(r)sync();paint()};
 function endR(){if(!drag||drag.c!=='R')return;const s=drag.s,d=drag;drag=null;guides=[];if(d.k==='move'&&s===snap()){const q=S.R.find(q=>q.lock&&!q.del&&inside(d.p,q.a));if(q)selR=q.id}if(S.F&&same(S.F,full()))S.F=null;commit(s)}
 $('cR').onpointerup=endR;$('cR').onpointercancel=()=>{if(drag){S=JSON.parse(drag.s);drag=null;guides=[];ui()}};
-function snapTo(n,r,tol){const F=frame(),X=[F.x+F.w/2],Y=[F.y+F.h/2];
+function snapTo(n,r,tol){const F=frame(),X=[F.x+F.w/2],Y=[F.y+F.h/2],gb=gridBox();if(gb){X.push(gb.x,gb.x+gb.w);Y.push(gb.y,gb.y+gb.h)}
  for(const q of S.R)if(q!==r&&!q.del){X.push(q.a.x,q.a.x+q.a.w,q.a.x+q.a.w/2);Y.push(q.a.y,q.a.y+q.a.h)}
  for(const[ax,sz,L,v]of[['x','w',X,1],['y','h',Y,0]]){let best=null;for(const t of L)for(const f of[0,.5,1]){const d=t-(n[ax]+n[sz]*f);if(Math.abs(d)<tol&&(!best||Math.abs(d)<Math.abs(best.d)))best={d,t}}
   if(best){n[ax]+=best.d;guides.push({v,p:best.t})}}}
@@ -450,6 +455,7 @@ const delL=()=>act(()=>{S.L=S.L.filter(b=>b.id!==selL);selL=0});$('delL').onclic
 $('frame').onclick=()=>{frameOn=!frameOn;crop=false;active='R';ui()};
 $('ratio').onchange=()=>act(()=>{const q=ratio();if(!q)return;const F=frame();let w=F.w,h=w/q;if(h>H){h=H;w=h*q}const cx=F.x+F.w/2,cy=F.y+F.h/2;S.F={x:Math.max(0,Math.min(W-w,cx-w/2)),y:Math.max(0,Math.min(H-h,cy-h/2)),w,h};if(same(S.F,full()))S.F=null});
 $('lines').onclick=()=>{showLines=!showLines;ui()};
+$('grid').onclick=()=>{gridOn=!gridOn;try{localStorage.setItem('fix-compos-grid',gridOn?'1':'0')}catch{}ui()};
 $('resetAll').onclick=()=>act(()=>{for(const r of S.R){r.a=cp(r.src);r.crop=cp(r.src);r.del=r.lock=false;r.cmd=[]}S.R.sort((a,b)=>KEYS.indexOf(a.type)-KEYS.indexOf(b.type));S.F=null;crop=frameOn=false});
 const scale=(r,f)=>{const a=r.a;r.a={x:a.x-a.w*(f-1)/2,y:a.y-a.h*(f-1)/2,w:a.w*f,h:a.h*f}};
 const A={lock:r=>{r.lock=!r.lock;crop=false;r.cmd=r.cmd.filter(c=>c!=='front');order()},minus:r=>scale(r,1/1.05),plus:r=>scale(r,1.05),center:r=>{const F=frame();r.a.x=F.x+(F.w-r.a.w)/2},crop:r=>{crop=!crop;if(crop)r.a=content(r)},
@@ -463,7 +469,7 @@ addEventListener('keydown',e=>{if(!img||/INPUT|SELECT|TEXTAREA/.test(e.target.ta
  if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();e.shiftKey?travel(future,past):travel(past,future);return}
  if((e.ctrlKey||e.metaKey)&&e.code==='KeyY'){e.preventDefault();travel(future,past);return}
  if(e.ctrlKey||e.metaKey||e.altKey||drag)return;
- if(/^Digit[1-6]$/.test(e.code)){tool=KEYS[e.code[5]-1];selL=0;active='L';ui();return}
+ if(/^Digit[1-7]$/.test(e.code)){tool=KEYS[e.code[5]-1];selL=0;active='L';ui();return}
  if(k==='Escape'){crop=frameOn=false;selL=selR=0;ui();return}
  const L=active==='L'&&getL(),R=active==='R'&&!frameOn&&getR();
  if(k==='Delete'||k==='Backspace'){if(L)delL();else if(R&&!R.lock)act(()=>A.del(R));return}
