@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Fix Compos</title>
-<meta name="claude:search" content="A two-pane layout correction tool for ad artwork. The left pane marks product, logo, headline, sub headline, details and CTA with coloured boxes; the right pane moves, resizes, crops or removes those pieces. Downloads a before and an after image and writes a matching prompt with coordinates. Holds many artworks in one page as collapsible rows, one open at a time. Interface in Thai, like a simple markup or annotation editor.">
+<meta name="claude:search" content="A two-pane layout correction tool for ad artwork. The left pane marks product, logo, headline, sub headline, details and CTA with coloured boxes; the right pane moves, resizes, crops or removes those pieces. Downloads a before and an after image and writes a matching prompt with coordinates. Holds many artworks in one page as collapsible rows, one open at a time. All jobs can be saved to one ZIP and reopened on another computer. Interface in Thai, like a simple markup or annotation editor.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
@@ -43,8 +43,8 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
 @media(max-width:860px){#board{display:block}.pane{display:block}.pane+.pane{border-left:0}.foot{min-height:0}.pane>.stage{padding:14px;min-height:300px}}
 </style>
 <header class="row">
-  <h1>Fix Compos</h1><span class="soft">v2.0</span><span class="sp"></span><span class="soft" id="count"></span>
-  <input type="file" id="file" accept="image/*" multiple hidden><input type="file" id="bgfile" accept="image/*" hidden>
+  <h1>Fix Compos</h1><span class="soft">v2.1</span><span class="sp"></span><span class="soft" id="count"></span><button id="openzip">เปิดไฟล์งาน</button><button class="go" id="savezip" disabled>เซฟงานทั้งหมด</button><input type="file" id="zipfile" accept=".zip" hidden>
+  <input type="file" id="file" accept="image/*,.zip" multiple hidden><input type="file" id="bgfile" accept="image/*" hidden>
 </header>
 <main>
 <style>
@@ -62,6 +62,16 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
 <div id="hold" hidden>
 <span class="row" id="jt"><button id="undo" disabled>ย้อนกลับ</button><button id="redo" disabled>ทำซ้ำ</button><button id="change" disabled>เปลี่ยนรูป</button></span>
 <div id="ws">
+<style>
+#meta{padding:8px 20px;border-bottom:1px solid var(--line);gap:8px 16px}#meta label{display:flex;align-items:center;gap:8px;font-size:15px}
+#meta input{font:500 16px/1.3 inherit;font-family:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 12px}#jname{width:min(300px,52vw)}#jw{width:100px}
+</style>
+<div class="row" id="meta" hidden>
+  <label>ชื่องาน / เลข AW <input id="jname" maxlength="80" autocomplete="off"></label>
+  <label>ขนาดงานจริง <select id="jsize"><option value="">ตามไฟล์ที่ใส่</option><option value="1080x1350">1080×1350 (4:5)</option><option value="1080x1080">1080×1080 (1:1)</option><option value="1080x1920">1080×1920 (9:16)</option><option value="1200x628">1200×628</option><option value="1920x1080">1920×1080 (16:9)</option><option value="custom">กำหนดความกว้างเอง</option></select></label>
+  <input id="jw" type="number" min="200" max="4096" aria-label="ความกว้างงานจริง หน่วย px" hidden>
+  <span class="soft" id="jhint" role="status"></span>
+</div>
 <div id="board">
   <section class="pane" aria-label="ก่อนแก้">
     <div><h2>1. ก่อนแก้: บอกว่าตรงไหนคืออะไร</h2><p class="soft">เลือกสี แล้วคลุมเฉพาะจุดที่ต้องแก้ ส่วนที่ไม่คลุมจะคงไว้เหมือนเดิม</p></div>
@@ -69,7 +79,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
     <div class="stage" id="stageL">
       <div id="drop">
         <strong>วางรูป AW ที่เจ็นแล้วตรงนี้</strong>
-        <span class="soft">ลากไฟล์มาวาง กด Ctrl+V หรือเลือกไฟล์ ใส่หลายรูปพร้อมกันได้</span>
+        <span class="soft">ลากไฟล์มาวาง กด Ctrl+V หรือเลือกไฟล์ ใส่หลายรูปพร้อมกัน หรือวางไฟล์งาน ZIP จากทีมก็ได้</span>
         <button class="go" id="pick">เลือกรูป</button>
         <button id="restore" hidden>เปิดงานล่าสุด</button>
         <button id="sample">ลองกับภาพตัวอย่าง</button>
@@ -136,6 +146,7 @@ dialog{border:1px solid var(--line);border-radius:8px;background:var(--bg);color
 </section>
 </div></div>
 </main>
+<dialog id="busy"><p id="busyt" role="status"></p></dialog>
 <dialog id="dlg"><p>บัญชีนี้ดาวน์โหลดตรงไม่ได้ คลิกขวาที่รูป แล้วเลือก “บันทึกรูปภาพ”</p><img id="dimg" alt="รูปสำหรับบันทึก"><button id="dclose">ปิด</button></dialog>
 <script>
 {
@@ -271,7 +282,7 @@ const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('aw-fix-board',1);r.o
 let saveT=0,touched=false;
 function save(){if(!touched)return;clearTimeout(saveT);saveT=setTimeout(async()=>{try{const t=(await idb()).transaction('s','readwrite').objectStore('s'),L=jobs.filter(j=>j.blob);
  for(const j of L){if(!j.stored){t.put(j.blob,'b'+j.id);j.stored=true}for(const[k,g]of Object.entries(j.bgs||{}))if(!g.stored){t.put({blob:g.blob,name:g.name},'g'+k);g.stored=true}}
- t.put(L.map(j=>({id:j.id,fname:j.fname,S:j.S?cp(j.S):null,dB:j.dB,dA:j.dA,bk:Object.keys(j.bgs||{})})),'jobs');t.delete('last');
+ t.put(L.map(j=>({id:j.id,fname:j.fname,S:j.S?cp(j.S):null,size:j.size,dB:j.dB,dA:j.dA,bk:Object.keys(j.bgs||{})})),'jobs');t.delete('last');
  const q=t.getAllKeys();q.onsuccess=()=>{for(const k of q.result)if(k[0]==='b'&&!L.some(j=>'b'+j.id===k)||k[0]==='g'&&!L.some(j=>j.bgs?.[k.slice(1)]))t.delete(k)}}catch{}},500)}
 async function last(){try{const t=(await idb()).transaction('s').objectStore('s'),get=k=>new Promise(ok=>{const q=t.get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)});
  const L=await get('jobs');if(L){const out=[];for(const j of L){const b=await get('b'+j.id);if(!b)continue;const bgs={};for(const k of j.bk||[]){const g=await get('g'+k);if(g)bgs[k]={...g,stored:true}}if(j.S?.bg&&!bgs[j.S.bg.k])j.S.bg=null;out.push({...j,blob:b,bgs})}return out}
@@ -287,11 +298,11 @@ function addJob(after,d={}){const j={id:nid++,fname:'',blob:null,S:null,past:[],
  el.querySelector('.bar').onclick=e=>{const a=e.target.closest('[data-j]')?.dataset.j;if(a==='toggle')cur===j?shut():open(j);else if(a==='add'){const k=addJob(j);open(k)}else if(a==='rm')rm(j,e.target.closest('button'))};
  if(j.blob)thumb(j);bars();return j}
 function status(j){if(j.bad)return'เปิดไฟล์นี้ไม่ได้';if(!j.blob)return'ยังไม่มีรูป';if(j.dB&&j.dA)return'ดาวน์โหลดครบแล้ว';const q=j.S;if(!q||!q.L.length)return'ยังไม่ได้คลุมกล่อง';
- const n=q.R.filter(x=>changed(x)||x.cmd.length).length;return n||q.F||q.bg?`แก้แล้ว ${n} กล่อง${q.F?' ครอปภาพ':''}${q.bg?' เปลี่ยนพื้นหลัง':''}`:`คลุมแล้ว ${q.L.length} กล่อง`}
+ const n=q.R.filter(x=>changed(x)||x.cmd.length).length;return n||q.F||q.bg?[n?`แก้แล้ว ${n} กล่อง`:'',q.F?'ครอปภาพ':'',q.bg?'เปลี่ยนพื้นหลัง':''].filter(Boolean).join(' '):`คลุมแล้ว ${q.L.length} กล่อง`}
 function bars(){jobs.forEach((j,i)=>{const b=j.el.querySelector('.bar'),on=j===cur,n=`AW ${i+1}`;j.el.classList.toggle('open',on);b.querySelector('b').textContent=n+(j.fname?`: ${j.fname}`:'');b.querySelector('.soft').textContent=status(j);
  const m=b.querySelector('img');m.hidden=!j.th;b.querySelector('i').hidden=!!j.th;if(j.th&&m.src!==j.th)m.src=j.th;
  for(const t of b.querySelectorAll('[data-j=toggle]'))t.setAttribute('aria-expanded',on);const c=b.querySelector('.chev');c.title=on?'ย่อ':'กาง';c.setAttribute('aria-label',`${on?'ย่อ':'กาง'} ${n}`);b.querySelector('[data-j=rm]').setAttribute('aria-label',`ลบ ${n}`)});
- $('count').textContent=jobs.length>1?`${jobs.length} AW`:''}
+ $('count').textContent=jobs.length>1?`${jobs.length} AW`:'';$('savezip').disabled=!jobs.some(j=>j.blob&&!j.bad)}
 async function thumb(j,src){try{let i=src;if(!i){const u=URL.createObjectURL(j.blob);i=new Image();i.src=u;try{await i.decode()}finally{URL.revokeObjectURL(u)}}
  const w=i.naturalWidth||i.width,h=i.naturalHeight||i.height,k=Math.max(80/w,88/h),c=mk(80,88),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,80,88);x.imageSmoothingQuality='high';x.drawImage(i,40-w*k/2,44-h*k/2,w*k,h*k);j.th=c.toDataURL('image/jpeg',.8)}catch{j.bad=true}bars()}
 function blank(){for(const j of jobs)for(const g of Object.values(j.bgs||{}))g.c=null;img=null;blob=null;S={L:[],R:[],F:null,n:1,scene:true};past=[];future=[];selL=selR=0;drag=null;crop=frameOn=false;low=base=null;lowKey=baseKey='';tool='product';$('say').textContent=$('msg').textContent=''}
@@ -301,10 +312,19 @@ async function open(j){cur=null;blank();cur=j;j.el.querySelector('.slot').append
  if(j.blob)await load(j.blob,j.fname,j.S,j)}
 function rm(j,b){if(j.blob&&!b.dataset.sure){b.dataset.sure=1;b.textContent='ยืนยันลบ';setTimeout(()=>{delete b.dataset.sure;b.textContent='ลบ'},3000);return}
  if(cur===j)shut();jobs=jobs.filter(q=>q!==j);j.el.remove();if(!jobs.length)open(addJob());bars();save()}
-function addFiles(fs){const L=[...fs].filter(f=>f.type.startsWith('image/'));if(!L.length){if(fs.length)$(img?'say':'msg').textContent='เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ JPG, PNG หรือ WebP';return}
+function addFiles(fs){const zf=[...fs].find(f=>/\.zip$/i.test(f.name));if(zf){openZip(zf);return}const L=[...fs].filter(f=>f.type.startsWith('image/'));if(!L.length){if(fs.length)$(img?'say':'msg').textContent='เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ JPG, PNG หรือ WebP';return}
  let at=cur||jobs.at(-1),first=null;touched=true;
  for(const f of L){let j=!first&&at&&!at.blob?at:null;if(j){j.blob=f;j.bad=false;j.fname=uniq(clean(f.name),j);thumb(j)}else{j=addJob(at,{blob:f});j.fname=uniq(clean(f.name),j)}at=j;first=first||j}
  open(first);save()}
+
+/* ---------- real artwork size: a screen capture is resampled so every coordinate is in real px ---------- */
+const PRE=[[1080,1350],[1080,1080],[1080,1920],[1200,628],[1920,1080]];
+const fitSize=(v,w,h)=>{const m=/^(\d{2,4})x(\d{2,4})$/.exec(v||'');if(!m)return null;const a=+m[1],b=+m[2];return a>4096||b>4096||a<50||b<50||Math.abs(a/b/(w/h)-1)>.03?null:[a,b]};
+function guess(w,h){for(const[a,b]of PRE)if(Math.abs(a/b/(w/h)-1)<.02&&!(w*b===h*a&&w>=a))return a+'x'+b;return''}
+function scaleS(q,fx,fy){const f=o=>o&&{x:o.x*fx,y:o.y*fy,w:o.w*fx,h:o.h*fy};for(const b of q.L)b.b=f(b.b);for(const o of q.R)for(const k of['src','crop','a'])o[k]=f(o[k]);q.F=f(q.F);return q}
+async function setSize(v){const j=cur;if(!j||!img)return;const z=v?fitSize(v,j.nw,j.nh):[Math.round(j.nw*Math.min(1,4096/Math.max(j.nw,j.nh))),Math.round(j.nh*Math.min(1,4096/Math.max(j.nw,j.nh)))];
+ if(!z){ui();$('jhint').textContent='สัดส่วนรูปไม่ตรงกับขนาดนี้ ให้แคปชิดขอบ AW พอดีแล้วกด “เปลี่ยนรูป”';return}
+ const fx=z[0]/W,fy=z[1]/H,m=t=>JSON.stringify(scaleS(JSON.parse(t),fx,fy));j.S=scaleS(cp(S),fx,fy);j.past=past.map(m);j.future=future.map(m);j.size=v;j.dB=j.dA=false;await load(j.blob,j.fname,j.S,j)}
 
 /* ---------- loading ---------- */
 async function load(b,n,state,hist){const my=cur;
@@ -313,7 +333,8 @@ async function load(b,n,state,hist){const my=cur;
  try{await i.decode();if(!i.naturalWidth)throw 0}catch{URL.revokeObjectURL(url);if(cur!==my)return;if(!img){my.blob=null;my.bad=true;ui()}(img?$('say'):$('msg')).textContent='เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ JPG, PNG หรือ WebP';return}
  if(cur!==my){URL.revokeObjectURL(url);return}
  const s=Math.min(1,4096/Math.max(i.naturalWidth,i.naturalHeight));
- const c=mk(i.naturalWidth*s,i.naturalHeight*s),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(url);
+ if(my.blob&&my.blob!==b)my.size=undefined;my.nw=i.naturalWidth;my.nh=i.naturalHeight;if(my.size===undefined)my.size=state?'':guess(my.nw,my.nh);
+ const rz=fitSize(my.size,my.nw,my.nh);if(!rz)my.size='';const c=mk(rz?rz[0]:i.naturalWidth*s,rz?rz[1]:i.naturalHeight*s),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(url);
  img=c;W=c.width;H=c.height;blob=b;touched=true;if(my.blob!==b)my.stored=my.dB=my.dA=false;my.blob=b;my.bad=false;my.fname=fname=uniq(clean(n&&hist?n+'.x':n),my);if(!hist)thumb(my,c);
  S=state||{L:[],R:[],F:null,n:1,scene:true};past=hist?.past||[];future=hist?.future||[];selL=selR=0;crop=frameOn=false;low=base=null;lowKey=baseKey='';tool='product';$('say').textContent='';
  ui();save()}
@@ -338,6 +359,8 @@ function ui(){
  for(const b of $('palette').children){b.disabled=!has;b.setAttribute('aria-pressed',has&&b.dataset.t===tool)}
  $('delL').hidden=!getL();$('send').disabled=!S.L.length||!stale();$('send').textContent=S.R.length?'อัปเดตฝั่งขวา':'ส่งไปแก้ไขฝั่งขวา';
  $('hintL').textContent=!has?'เริ่มจากใส่รูปก่อน':!S.L.length?`กำลังใช้สี${T[tool].cn} (${T[tool].n}) ลากคลุมบนรูปได้เลย`:stale()?`คลุมแล้ว ${S.L.length} กล่อง พร้อมส่งไปฝั่งขวา`:'ฝั่งขวาตรงกับฝั่งนี้แล้ว คลิกกล่องเพื่อปรับหรือลบได้';
+ $('meta').hidden=!has;if(has){if(document.activeElement!==$('jname'))$('jname').value=cur.fname;const z=cur.size,pre=!z||PRE.some(q=>q.join('x')===z);$('jsize').value=pre?z||'':'custom';$('jw').hidden=pre;if(!pre)$('jw').value=W;
+  $('jhint').textContent=W!==cur.nw||H!==cur.nh?`รูปที่ใส่ ${cur.nw}×${cur.nh} แปลงพิกัดเป็น ${W}×${H} ให้แล้ว`:`พิกัดตามไฟล์ ${W}×${H}`}
  $('bgw').hidden=!on||!S.bg||!!r||frameOn;$('bgm').disabled=!S.bg||S.bg.s<=1.001;const gn=on&&S.bg&&cur.bgs?.[S.bg.k]?.name;$('bgnote').hidden=!gn;$('bgnote').textContent=gn?`งานนี้เปลี่ยนพื้นหลัง: แนบไฟล์ “${gn}” เป็นรูปที่ 3 ด้วย`:'';
  $('grid').setAttribute('aria-pressed',gridOn);for(const i of['bgpick','frame','lines','grid','resetAll'])$(i).disabled=!on;$('dA').disabled=$('copy').disabled=!on||!edited();$('dB').disabled=!S.L.length;
  $('frame').setAttribute('aria-pressed',frameOn);$('ratio').hidden=!frameOn;$('lines').setAttribute('aria-pressed',showLines);
@@ -365,7 +388,7 @@ function prompt(){
   edit.push(`${edit.length+1}. ${ttl(r)}\n${a.join('\n')}`)}
  const del=S.R.filter(r=>r.del).map(r=>`- ${ttl(r)}: เดิมอยู่ที่ ${pos(r.src)}`);
  const lap=live.some((r,i)=>live.some((q,j)=>j>i&&overlap(r.a,q.a)));
- const out=[`ช่วยแก้ composition ของภาพ AW ตามรูปที่แนบ ${S.bg?3:2} รูป`,`รูปที่ 1 = ก่อนแก้ (กล่องสีบอกว่าตรงไหนคืออะไร)\nรูปที่ 2 = หลังแก้ (กล่องสีบอกตำแหน่งและขนาดที่ต้องการ)${S.bg?'\nรูปที่ 3 = ภาพพื้นหลังใหม่':''}`,
+ const out=[`ชื่องาน: ${fname}`,`ช่วยแก้ composition ของภาพ AW ตามรูปที่แนบ ${S.bg?3:2} รูป`,`รูปที่ 1 = ก่อนแก้ (กล่องสีบอกว่าตรงไหนคืออะไร)\nรูปที่ 2 = หลังแก้ (กล่องสีบอกตำแหน่งและขนาดที่ต้องการ)${S.bg?'\nรูปที่ 3 = ภาพพื้นหลังใหม่':''}`,
  `ขนาดภาพก่อนแก้ ${W}×${H} px\nขนาดภาพหลังแก้ ${R(F.w)}×${R(F.h)} px${S.F?` (ครอปจากภาพเดิม เริ่มที่ x ${R(F.x)}, y ${R(F.y)})`:''}\nพิกัดเริ่มจากมุมซ้ายบนของแต่ละรูป หน่วยเป็น px`];
  out.push(`กล่องคลุมไม่ครบ ให้ถือว่าคลุมทั้งชิ้นเสมอ
 - กล่องสีบอกว่าหมายถึงชิ้นไหน ไม่ใช่เส้นตัด ถ้ากล่องตัดโดนบางตัวอักษร บางบรรทัด หรือบางส่วนของสินค้า โลโก้ ไอคอน ปุ่ม ให้นับเป็นทั้งชิ้นนั้น
@@ -401,7 +424,7 @@ function prompt(){
 - กรอบสีและป้ายชื่อเป็นแค่ตัวบอกตำแหน่ง ห้ามใส่ลงในงานจริง
 - รูปที่ 2 เป็นภาพร่าง รอยต่อ พื้นหลังเบลอ แผ่นสี่เหลี่ยมหลังข้อความ และตัวอักษรที่ขาดตรงขอบกล่อง ไม่ใช่ดีไซน์ที่ต้องการ
 - ถ้าชิ้นที่ย้ายมีเศษขององค์ประกอบอื่นที่ไม่ตรงกับชื่อบนป้ายติดมา ให้ตัดเศษออกจากชิ้นที่ย้าย แต่องค์ประกอบนั้นต้องยังอยู่ครบที่เดิม
-- ถ้างานนี้สร้างไว้ในแชทนี้ ให้แก้ที่ไฟล์หรือเลเยอร์ต้นฉบับแล้วเรนเดอร์ใหม่ ไม่ตัดแปะจากภาพที่แนบ
+${cur.size&&(cur.nw!==W||cur.nh!==H)?'- รูปที่ 1 และ 2 มาจากการแคปหน้าจอแล้วแปลงเป็นขนาดงานจริง ใช้ดูตำแหน่งเท่านั้น ความคมชัดและสีให้ยึดไฟล์ต้นฉบับ\n':''}- ถ้างานนี้สร้างไว้ในแชทนี้ ให้แก้ที่ไฟล์หรือเลเยอร์ต้นฉบับแล้วเรนเดอร์ใหม่ ไม่ตัดแปะจากภาพที่แนบ
 - ถ้าไม่มีต้นฉบับ ให้ถามขอรูปสินค้า โลโก้ และพื้นหลังเปล่าก่อน ห้ามวาดสินค้าหรือโลโก้ขึ้นใหม่
 - ห้ามเปลี่ยนข้อความ ตัวสะกด หรือสีแบรนด์
 - ข้อความให้จัดอยู่ในกล่องโดยไม่บีบหรือยืดตัวอักษร
@@ -501,10 +524,55 @@ async function render(after){if(after&&S.bg)await bgLoad(cur,S.bg.k);try{await d
  const F=after?frame():full(),c=mk(F.w,F.h),x=c.getContext('2d');x.translate(-F.x,-F.y);(after?paintR:paintL)(x,Math.max(W,600)/640,false);
  return new Promise(ok=>c.toBlob(ok,'image/jpeg',.93))}
 async function dl(after){const j=cur,ok=()=>{j[after?'dA':'dB']=true;bars();save()},b=await render(after),n=`${fname}_${after?'after':'before'}.jpg`;
+ return put(b,n,ok,true)}
+async function put(b,n,ok,pic){
  if(window.claude?.use){let d=null;try{d=await Promise.race([claude.use('downloads'),new Promise(r=>setTimeout(r,4000,null))])}catch{}
-  if(d){try{await d.save({filename:n,data:b});ok();$('say').textContent=`บันทึก ${n} แล้ว`}catch{$('say').textContent='ยังไม่ได้บันทึกรูป กดดาวน์โหลดอีกครั้งได้'}return}
+  if(d){try{await d.save({filename:n,data:b});ok();note(`บันทึก ${n} แล้ว`)}catch{note('ยังไม่ได้บันทึกไฟล์ ลองกดอีกครั้ง')}return}
+  if(!pic){note('หน้านี้เซฟไฟล์งานไม่ได้ ให้ใช้ Fix Compos เวอร์ชันเว็บของทีม');return}
   ok();$('dimg').src=URL.createObjectURL(b);$('dlg').showModal();return}
- const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;document.body.append(a);a.click();ok();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),20000);$('say').textContent=`ดาวน์โหลด ${n} แล้ว`}
+ const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;document.body.append(a);a.click();ok();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),20000);note(`ดาวน์โหลด ${n} แล้ว`)}
+const note=t=>{$('say').textContent=t;$('count').textContent=t};
+
+/* ---------- save all jobs to one ZIP, and open it again ---------- */
+const CT=Uint32Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?3988292384^n>>>1:n>>>1;return n>>>0});
+const crc=u=>{let c=~0;for(let i=0;i<u.length;i++)c=CT[(c^u[i])&255]^c>>>8;return~c>>>0};
+async function zip(files){const te=new TextEncoder(),out=[],dir=[],d=new Date(),tm=d.getHours()<<11|d.getMinutes()<<5|d.getSeconds()>>1,dt=d.getFullYear()-1980<<9|d.getMonth()+1<<5|d.getDate();let off=0,dl=0;
+ for(const[n,b]of files){const nm=te.encode(n),u=new Uint8Array(await b.arrayBuffer()),c=crc(u),h=new DataView(new ArrayBuffer(30)),e=new DataView(new ArrayBuffer(46));
+  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);
+  for(const[v,o]of[[h,6],[e,8]]){v.setUint16(o,0x800,true);v.setUint16(o+4,tm,true);v.setUint16(o+6,dt,true);v.setUint32(o+8,c,true);v.setUint32(o+12,u.length,true);v.setUint32(o+16,u.length,true);v.setUint16(o+20,nm.length,true)}
+  e.setUint16(6,20,true);e.setUint32(42,off,true);out.push(h.buffer,nm,u);dir.push(e.buffer,nm);off+=30+nm.length+u.length;dl+=46+nm.length}
+ const z=new DataView(new ArrayBuffer(22));z.setUint32(0,0x06054b50,true);z.setUint16(8,files.length,true);z.setUint16(10,files.length,true);z.setUint32(12,dl,true);z.setUint32(16,off,true);
+ return new Blob([...out,...dir,z.buffer],{type:'application/zip'})}
+async function unzip(b){const buf=await b.arrayBuffer(),v=new DataView(buf),td=new TextDecoder(),m=new Map();let e=buf.byteLength-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw 0;
+ let p=v.getUint32(e+16,true);for(let i=v.getUint16(e+10,true);i--;){const me=v.getUint16(p+10,true),cs=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),o=v.getUint32(p+42,true),n=td.decode(new Uint8Array(buf,p+46,nl)),st=o+30+v.getUint16(o+26,true)+v.getUint16(o+28,true);
+  m.set(n,async type=>{let q=new Blob([new Uint8Array(buf,st,cs)]);if(me===8)q=await new Response(q.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();return new Blob([q],{type})});p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true)}
+ return m}
+const busy=t=>{$('busyt').textContent=t;if(t&&!$('busy').open)$('busy').showModal();if(!t&&$('busy').open)$('busy').close()};
+const PIC=/^image\/(png|jpeg|webp|gif|bmp|avif)$/,ext=t=>({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'})[t]||'img';
+async function saveAll(){const L=jobs.filter(j=>j.blob&&!j.bad),back=cur,sy=scrollY,files=[],list=[],done=[];if(!L.length)return;
+ try{for(const[i,j]of L.entries()){busy(`กำลังเซฟ ${i+1} จาก ${L.length} งาน`);if(cur!==j)await open(j);if(!img)continue;const no=String(jobs.indexOf(j)+1).padStart(2,'0'),dir=`${no}_${j.fname.replace(/[. ]+$/,'')}/`;
+  if(S.R.length&&edited()){files.push([dir+'1_before.jpg',await render(false)],[dir+'2_after.jpg',await render(true)]);const g=S.bg&&j.bgs?.[S.bg.k];if(g)files.push([dir+'3_background.'+ext(g.blob.type),g.blob]);files.push([dir+'prompt.txt',new Blob(['\ufeff'+prompt()])]);done.push(j)}
+  const bg=[];for(const[k,g]of Object.entries(j.bgs||{}))if(S.bg?.k===k){const n=`data/${i}_bg`;files.push([n,g.blob]);bg.push({k,name:g.name,type:g.blob.type,file:n})}
+  files.push([`data/${i}_aw`,j.blob]);list.push({fname:j.fname,size:j.size||'',type:j.blob.type,file:`data/${i}_aw`,S:cp(S),bg})}
+  files.unshift(['อ่านก่อน.txt',new Blob(['\ufeff'+`ไฟล์งานจาก Fix Compos (${list.length} งาน แก้แล้ว ${done.length} งาน)\r\n\r\nใช้ได้ 2 แบบ\r\n1. ใช้เลย: แตก ZIP เปิดโฟลเดอร์ของแต่ละ AW แนบรูปเรียงตามเลข 1, 2 (และ 3 ถ้ามี) ในแชทที่สร้างงานนั้น แล้วคัดลอกข้อความใน prompt.txt ไปวาง\r\n2. ดูหรือแก้ต่อ: ไม่ต้องแตก ZIP ลากทั้งไฟล์ไปวางในหน้า Fix Compos\r\n\r\nโฟลเดอร์ data และไฟล์ fix-compos.json ใช้สำหรับเปิดต่อใน Fix Compos ไม่ต้องส่งให้ Claude`])]);
+  files.push(['fix-compos.json',new Blob([JSON.stringify({app:'fix-compos',v:1,jobs:list})])]);
+  const z=await zip(files),d=new Date(),q=n=>String(n).padStart(2,'0');if(back){if(cur!==back)await open(back)}else shut();scrollTo(0,sy);busy('');
+  await put(z,`Fix Compos ${d.getFullYear()}-${q(d.getMonth()+1)}-${q(d.getDate())} ${q(d.getHours())}${q(d.getMinutes())}.zip`,()=>{for(const j of done)j.dB=j.dA=true;bars();save()});
+  if(list.length>done.length)note(`เซฟแล้ว ${list.length} งาน มี ${list.length-done.length} งานที่ยังไม่ได้แก้`)
+ }catch(e){busy('');note('เซฟไม่สำเร็จ ลองใหม่อีกครั้ง')}}
+function safeS(q){const num=v=>{if(!Number.isFinite(+v))throw 0;return+v},rc=o=>({x:num(o.x),y:num(o.y),w:Math.max(1,num(o.w)),h:Math.max(1,num(o.h))}),ty=t=>{if(!KEYS.includes(t))throw 0;return t};
+ return{L:q.L.map(b=>({id:num(b.id),type:ty(b.type),b:rc(b.b)})),R:q.R.map(o=>({id:num(o.id),type:ty(o.type),src:rc(o.src),crop:rc(o.crop),a:rc(o.a),del:!!o.del,lock:!!o.lock,cmd:(o.cmd||[]).filter(k=>Object.hasOwn(C,k))})),F:q.F?rc(q.F):null,n:num(q.n),scene:!!q.scene,bg:q.bg?{k:String(q.bg.k),w:num(q.bg.w),h:num(q.bg.h),s:num(q.bg.s),x:num(q.bg.x),y:num(q.bg.y)}:null}}
+async function openZip(f){busy('กำลังเปิดไฟล์งาน');let first=null,n=0;try{const m=await unzip(f),key=[...m.keys()].find(k=>k.endsWith('fix-compos.json'));if(!key)throw 0;const base=key.slice(0,-15),d=JSON.parse(await(await m.get(key)('')).text());if(d.app!=='fix-compos')throw 0;
+  const get=(q,t)=>{if(!PIC.test(t)||!m.has(base+q))throw 0;return m.get(base+q)(t)},add=[];
+  for(const q of d.jobs){const bgs={};for(const g of q.bg||[])bgs[String(g.k)]={blob:await get(g.file,g.type),name:String(g.name)};const st=safeS(q.S);if(st.bg&&!bgs[st.bg.k])st.bg=null;add.push({blob:await get(q.file,q.type),size:/^\d+x\d+$/.test(q.size)?q.size:'',S:st,bgs,nm:clean(q.fname+'.x')})}
+  if(!add.length)throw 0;touched=true;if(cur&&!cur.blob){const e=cur;shut();jobs=jobs.filter(j=>j!==e);e.el.remove()}
+  for(const{nm,...q}of add){const j=addJob(null,q);j.fname=uniq(nm,j);first=first||j;n++}
+ }catch{busy('');if(!cur&&!jobs.length)open(addJob());note('เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ ZIP ที่เซฟจาก Fix Compos');$('msg').textContent=img?'':'เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ ZIP ที่เซฟจาก Fix Compos';return}
+ await open(first);busy('');save();note(`เปิดไฟล์งานแล้ว ${n} งาน`)}
+$('savezip').onclick=saveAll;$('openzip').onclick=()=>$('zipfile').click();$('zipfile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openZip(f)};$('busy').addEventListener('cancel',e=>e.preventDefault());
+$('jname').onchange=e=>{if(!cur||!img)return;cur.fname=fname=uniq(clean(e.target.value+'.x'),cur);e.target.value=fname;cur.dB=cur.dA=false;ui();save()};$('jname').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+$('jsize').onchange=e=>{const v=e.target.value;if(v==='custom'){$('jw').hidden=false;$('jw').value=W;$('jw').focus();$('jw').select()}else setSize(v)};
+$('jw').onchange=e=>{const w=Math.round(+e.target.value);if(w>=200&&w<=4096)setSize(`${w}x${Math.round(w*cur.nh/cur.nw)}`);else ui()};
 $('dB').onclick=()=>dl(false);$('dA').onclick=()=>dl(true);$('dclose').onclick=()=>$('dlg').close();
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('prompt').textContent);$('copy').textContent='คัดลอกแล้ว';setTimeout(()=>$('copy').textContent='คัดลอกพรอมพ์',1800)}catch{getSelection().selectAllChildren($('prompt'));$('say').textContent='กด Ctrl+C เพื่อคัดลอกข้อความที่เลือกไว้'}};
 
