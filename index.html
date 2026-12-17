@@ -43,7 +43,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
 @media(max-width:860px){#board{display:block}.pane{display:block}.pane+.pane{border-left:0}.foot{min-height:0}.pane>.stage{padding:14px;min-height:300px}}
 </style>
 <header class="row">
-  <h1>Fix Compos</h1><span class="soft">v2.1</span><span class="sp"></span><span class="soft" id="count"></span><button id="openzip">เปิดไฟล์งาน</button><button class="go" id="savezip" disabled>เซฟงานทั้งหมด</button><input type="file" id="zipfile" accept=".zip" hidden>
+  <h1>Fix Compos</h1><span class="soft">v2.2</span><span class="sp"></span><span class="soft" id="count"></span><button id="openzip">เปิดไฟล์งาน</button><button class="go" id="savezip" disabled>เซฟงานทั้งหมด</button><input type="file" id="zipfile" accept=".zip" hidden>
   <input type="file" id="file" accept="image/*,.zip" multiple hidden><input type="file" id="bgfile" accept="image/*" hidden>
 </header>
 <main>
@@ -65,6 +65,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
 <style>
 #meta{padding:8px 20px;border-bottom:1px solid var(--line);gap:8px 16px}#meta label{display:flex;align-items:center;gap:8px;font-size:15px}
 #meta input{font:500 16px/1.3 inherit;font-family:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 12px}#jname{width:min(300px,52vw)}#jw{width:100px}
+#bgl{display:flex;align-items:center;gap:8px;flex:1 1 100%;font-size:15px;white-space:nowrap}#bgurl{flex:1;font:16px/1.3 inherit;font-family:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 12px}#bgurl:disabled{opacity:.42}
 </style>
 <div class="row" id="meta" hidden>
   <label>ชื่องาน / เลข AW <input id="jname" maxlength="80" autocomplete="off"></label>
@@ -97,10 +98,10 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
     <div class="tools row">
       <button id="frame" aria-pressed="false" disabled>ครอปทั้งภาพ</button>
       <select id="ratio" aria-label="สัดส่วนครอป" hidden><option value="0">อิสระ</option><option value="orig">สัดส่วนเดิม</option><option value="0.8">4:5</option><option value="1">1:1</option><option value="0.5625">9:16</option><option value="1.7778">16:9</option></select>
-      <button id="bgpick" disabled>เปลี่ยนรูปพื้นหลัง</button>
       <button id="lines" aria-pressed="true" disabled>แสดงกรอบสี</button>
       <button id="grid" aria-pressed="true" disabled>เส้น Grid 50px</button>
       <button id="resetAll" disabled>เริ่มจัดใหม่</button>
+      <label id="bgl">เปลี่ยนพื้นหลัง <input id="bgurl" type="url" autocomplete="off" placeholder="วางลิงก์รูปจาก Google Drive" disabled></label>
     </div>
     <div class="stage" id="stageR">
       <p id="wait">เมื่อคลุมกล่องสีฝั่งซ้ายแล้ว กด “ส่งไปแก้ไขฝั่งขวา” รูปจะมาแสดงตรงนี้</p>
@@ -114,7 +115,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
         <button data-a="center">กลางภาพ</button><button data-a="crop" aria-pressed="false">ครอปในกล่อง</button>
         <button data-a="reset">คืนค่าเดิม</button><button data-a="del">ลบออกจากภาพ</button>
       </div>
-      <div class="row" id="bgw" hidden><button id="bgm">ย่อพื้นหลัง −</button><button id="bgp">ขยายพื้นหลัง +</button><button id="bgx">ใช้พื้นหลังเดิม</button></div>
+      <div class="row" id="bgw" hidden><button id="bgm">ย่อพื้นหลัง −</button><button id="bgp">ขยายพื้นหลัง +</button><button id="bgpick">ใส่ภาพตัวอย่าง</button><button id="bgx">ใช้พื้นหลังเดิม</button></div>
       <div id="zoomw" hidden><p class="soft" style="margin-bottom:6px">ย่อ ขยาย หรือย้ายสินค้านี้แบบไหน</p>
         <div class="row"><button data-z="1">ซูมทั้งภาพ</button><button data-z="0">เฉพาะสินค้า</button><button id="cover" hidden>ปรับให้ฉากเต็มภาพ</button></div>
         <p class="soft" id="zhint" style="margin-top:6px"></p></div>
@@ -185,7 +186,14 @@ function bgRect(){const b=S.bg,F=frame(),s=Math.max(F.w/b.w,F.h/b.h)*b.s,w=b.w*s
 async function bgLoad(j,k){const g=j?.bgs?.[k];if(!g)return null;if(g.c)return g.c;const u=URL.createObjectURL(g.blob),i=new Image();i.src=u;try{await i.decode();if(!i.naturalWidth)throw 0;const q=Math.min(1,3000/Math.max(i.naturalWidth,i.naturalHeight)),c=mk(i.naturalWidth*q,i.naturalHeight*q);c.getContext('2d').drawImage(i,0,0,c.width,c.height);g.w=i.naturalWidth;g.h=i.naturalHeight;return g.c=c}catch{return null}finally{URL.revokeObjectURL(u)}}
 async function setBg(f){const j=cur,k=Date.now().toString(36);if(!f||!j||!img)return;(j.bgs||={})[k]={blob:f,name:f.name||'background'};const c=await bgLoad(j,k);
  if(!c){delete j.bgs[k];$('info').textContent='เปิดไฟล์พื้นหลังนี้ไม่ได้ ใช้ไฟล์ JPG, PNG หรือ WebP';return}
- if(cur!==j){delete j.bgs[k];return}act(()=>{S.bg={k,w:j.bgs[k].w,h:j.bgs[k].h,s:1,x:.5,y:.5};selR=0;crop=frameOn=false;active='R'})}
+ if(cur!==j){delete j.bgs[k];return}act(()=>{S.bg={url:S.bg?.url||null,k,w:j.bgs[k].w,h:j.bgs[k].h,s:1,x:.5,y:.5};selR=0;crop=frameOn=false;active='R'})}
+const bgUrl=v=>{try{const u=new URL(v);return u.protocol==='https:'&&u.hostname.includes('.')?u.href:null}catch{return null}};
+async function setUrl(v){v=v.trim();const j=cur;if(!j||!img)return;if(!v){if(S.bg?.url)act(()=>{S.bg=null});return}
+ const u=bgUrl(v),bad=!u?'ลิงก์นี้ใช้ไม่ได้ ให้คัดลอกลิงก์เต็มที่ขึ้นต้นด้วย https://':/\/folders\//.test(u)?'นี่เป็นลิงก์โฟลเดอร์ ให้ใช้ลิงก์ของไฟล์รูปแทน':'';
+ if(bad){ui();$('info').textContent=bad;return}if(S.bg?.url===u)return;act(()=>{S.bg={url:u,k:null,w:0,h:0,s:1,x:.5,y:.5};selR=0;crop=frameOn=false;active='R'});
+ const id=/drive\.google\.com/.test(u)&&(/\/d\/([\w-]{20,})/.exec(u)||/[?&]id=([\w-]{20,})/.exec(u))?.[1];if(!id)return; // a preview appears only when the file is open to anyone with the link
+ try{const i=new Image();i.crossOrigin='anonymous';i.referrerPolicy='no-referrer';i.src=`https://lh3.googleusercontent.com/d/${id}=w1600`;await i.decode();const c=mk(i.naturalWidth,i.naturalHeight);c.getContext('2d').drawImage(i,0,0);const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.9));
+  if(!b||cur!==j||S.bg?.url!==u||S.bg.k)return;const k=Date.now().toString(36);(j.bgs||={})[k]={blob:b,name:'preview'};await bgLoad(j,k);if(cur===j&&S.bg?.url===u&&!S.bg.k&&!drag){S.bg={...S.bg,k,w:c.width,h:c.height};ui();save()}}catch{}}
 function sceneT(){if(!S.scene||S.bg)return null;const L=prods(),r=L.find(q=>q.id===drv)||L[0];if(!r)return null;
  const q=content(r),s=q.w/r.crop.w,t={s,x:q.x-r.crop.x*s,y:q.y-r.crop.y*s,r};return Math.abs(s-1)<.002&&Math.abs(t.x)<.6&&Math.abs(t.y)<.6?null:t}
 function sync(){if(!S.scene||S.bg)return;const r=getR();if(r&&r.type==='product'&&!r.lock)drv=r.id;const L=prods();if(L.length<2)return;const d=L.find(q=>q.id===drv)||L[0],t=sceneT()||{s:1,x:0,y:0};
@@ -256,7 +264,8 @@ function paintR(x,u,ui){
  const z=sceneT();x.imageSmoothingQuality='high';
  if(z){x.fillStyle='#d4d4d0';x.fillRect(0,0,W,H);x.save();x.beginPath();x.rect(0,0,W,H);x.clip();x.strokeStyle='#8d8d88';x.lineWidth=2*u;x.beginPath();for(let i=-H;i<W;i+=16*u){x.moveTo(i,H);x.lineTo(i+H,0)}x.stroke();x.drawImage(getBase(),z.x,z.y,W*z.s,H*z.s);x.restore()}
  else x.drawImage(getBase(),0,0);
- if(S.bg){const c=cur?.bgs?.[S.bg.k]?.c;if(c){const q=bgRect(),F=frame();x.save();x.beginPath();x.rect(F.x,F.y,F.w,F.h);x.clip();x.drawImage(c,q.x,q.y,q.w,q.h);x.restore()}else{const j=cur;bgLoad(j,S.bg.k).then(c=>{if(c&&cur===j)paint()})}}
+ if(S.bg&&!S.bg.k){const F=frame();x.save();x.fillStyle='#cfcfca';x.fillRect(F.x,F.y,F.w,F.h);x.fillStyle='#6a6a65';x.font=`500 ${13*u}px "IBM Plex Sans Thai",Sarabun,sans-serif`;x.textAlign='center';x.fillText('พื้นหลังใหม่จากลิงก์',F.x+F.w/2,F.y+F.h/2);x.restore()}
+ else if(S.bg){const c=cur?.bgs?.[S.bg.k]?.c;if(c){const q=bgRect(),F=frame();x.save();x.beginPath();x.rect(F.x,F.y,F.w,F.h);x.clip();x.drawImage(c,q.x,q.y,q.w,q.h);x.restore()}else{const j=cur;bgLoad(j,S.bg.k).then(c=>{if(c&&cur===j)paint()})}}
  for(const r of live){if(z&&r.type==='product'&&!r.lock)continue;const q=content(r);
   if(ui&&crop&&r.id===selR){const s=q.w/r.crop.w;x.globalAlpha=.35;x.drawImage(img,r.src.x,r.src.y,r.src.w,r.src.h,q.x-(r.crop.x-r.src.x)*s,q.y-(r.crop.y-r.src.y)*s,r.src.w*s,r.src.h*s);x.globalAlpha=1}
   if(z||S.bg||changed(r)||live.some(o=>o!==r&&changed(o)))x.drawImage(img,r.crop.x,r.crop.y,r.crop.w,r.crop.h,q.x,q.y,q.w,q.h)}
@@ -285,7 +294,7 @@ function save(){if(!touched)return;clearTimeout(saveT);saveT=setTimeout(async()=
  t.put(L.map(j=>({id:j.id,fname:j.fname,S:j.S?cp(j.S):null,size:j.size,dB:j.dB,dA:j.dA,bk:Object.keys(j.bgs||{})})),'jobs');t.delete('last');
  const q=t.getAllKeys();q.onsuccess=()=>{for(const k of q.result)if(k[0]==='b'&&!L.some(j=>'b'+j.id===k)||k[0]==='g'&&!L.some(j=>j.bgs?.[k.slice(1)]))t.delete(k)}}catch{}},500)}
 async function last(){try{const t=(await idb()).transaction('s').objectStore('s'),get=k=>new Promise(ok=>{const q=t.get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)});
- const L=await get('jobs');if(L){const out=[];for(const j of L){const b=await get('b'+j.id);if(!b)continue;const bgs={};for(const k of j.bk||[]){const g=await get('g'+k);if(g)bgs[k]={...g,stored:true}}if(j.S?.bg&&!bgs[j.S.bg.k])j.S.bg=null;out.push({...j,blob:b,bgs})}return out}
+ const L=await get('jobs');if(L){const out=[];for(const j of L){const b=await get('b'+j.id);if(!b)continue;const bgs={};for(const k of j.bk||[]){const g=await get('g'+k);if(g)bgs[k]={...g,stored:true}}if(j.S?.bg&&!bgs[j.S.bg.k])j.S.bg=j.S.bg.url?{...j.S.bg,k:null}:null;out.push({...j,blob:b,bgs})}return out}
  const o=await get('last');return o?[{fname:o.fname,blob:o.blob,S:o.S}]:[]}catch{return[]}}
 
 /* ---------- AW list (accordion: one open at a time) ---------- */
@@ -348,7 +357,7 @@ function info(){const r=getR(),pz=r&&r.type==='product'&&!r.lock&&!frameOn&&!S.b
   $('cover').hidden=!g.length;$('zhint').textContent=!S.scene?'ฉากหลังอยู่เท่าเดิม สินค้าอาจดูใหญ่ผิดจริงเมื่อเทียบกับของรอบข้าง'
    :g.length?`ฉากไม่พอด้าน${g.map(v=>v[0]).join(', ')} (ลายทแยง) ต้องเติมพื้นหลังเพิ่ม`:t?`ฉากและสินค้า${t.s>=1?'ขยาย':'ย่อ'}พร้อมกัน ${t.s.toFixed(2)} เท่า ข้อความและโลโก้อยู่ที่เดิม`:'ฉากและสินค้าจะขยายพร้อมกัน สัดส่วนจริงไม่เพี้ยน'}
  $('info').textContent=frameOn?`กรอบครอป ${Math.round(frame().w)}×${Math.round(frame().h)} px กด “ครอปทั้งภาพ” อีกครั้งเมื่อเสร็จ${S.R.some(q=>!q.del&&!(q.a.x>=frame().x-1&&q.a.y>=frame().y-1&&q.a.x+q.a.w<=frame().x+frame().w+1&&q.a.y+q.a.h<=frame().y+frame().h+1))?' ระวัง: มีกล่องถูกตัดขอบ':''}`
- :r?`${name(r,S.R)}: พื้นที่ ${f1(r.src.w*r.src.h/(W*H)*100)}% → ${f1(pct(r.a))}% ของภาพ${r.lock?' ล็อคไว้ที่เลเยอร์บนสุด กดปลดล็อคก่อนถ้าจะปรับ':''}`:S.bg?'พื้นหลังใหม่: ลากที่ว่างบนรูปเพื่อเลื่อน หรือคลิกกล่องเพื่อแก้ไข':S.R.length?'คลิกกล่องบนรูปเพื่อแก้ไข':'ยังไม่ได้ส่งกล่องมาฝั่งนี้'}
+ :r?`${name(r,S.R)}: พื้นที่ ${f1(r.src.w*r.src.h/(W*H)*100)}% → ${f1(pct(r.a))}% ของภาพ${r.lock?' ล็อคไว้ที่เลเยอร์บนสุด กดปลดล็อคก่อนถ้าจะปรับ':''}`:S.bg&&!S.bg.k?'ใส่ลิงก์พื้นหลังแล้ว ถ้าต้องการเลือกว่าให้เห็นส่วนไหน ให้แคปรูปพื้นหลังมาใส่เป็นภาพตัวอย่าง':S.bg?'พื้นหลังใหม่: ลากที่ว่างบนรูปเพื่อเลื่อน หรือคลิกกล่องเพื่อแก้ไข':S.R.length?'คลิกกล่องบนรูปเพื่อแก้ไข':'ยังไม่ได้ส่งกล่องมาฝั่งนี้'}
 const edited=()=>!!S.F||!!S.bg||S.R.some(r=>changed(r)||r.cmd.length);
 function stale(){return S.L.length!==S.R.length||S.L.some(b=>{const r=S.R.find(q=>q.id===b.id);return!r||!same(r.src,b.b)})}
 function ui(){
@@ -361,8 +370,9 @@ function ui(){
  $('hintL').textContent=!has?'เริ่มจากใส่รูปก่อน':!S.L.length?`กำลังใช้สี${T[tool].cn} (${T[tool].n}) ลากคลุมบนรูปได้เลย`:stale()?`คลุมแล้ว ${S.L.length} กล่อง พร้อมส่งไปฝั่งขวา`:'ฝั่งขวาตรงกับฝั่งนี้แล้ว คลิกกล่องเพื่อปรับหรือลบได้';
  $('meta').hidden=!has;if(has){if(document.activeElement!==$('jname'))$('jname').value=cur.fname;const z=cur.size,pre=!z||PRE.some(q=>q.join('x')===z);$('jsize').value=pre?z||'':'custom';$('jw').hidden=pre;if(!pre)$('jw').value=W;
   $('jhint').textContent=W!==cur.nw||H!==cur.nh?`รูปที่ใส่ ${cur.nw}×${cur.nh} แปลงพิกัดเป็น ${W}×${H} ให้แล้ว`:`พิกัดตามไฟล์ ${W}×${H}`}
- $('bgw').hidden=!on||!S.bg||!!r||frameOn;$('bgm').disabled=!S.bg||S.bg.s<=1.001;const gn=on&&S.bg&&cur.bgs?.[S.bg.k]?.name;$('bgnote').hidden=!gn;$('bgnote').textContent=gn?`งานนี้เปลี่ยนพื้นหลัง: แนบไฟล์ “${gn}” เป็นรูปที่ 3 ด้วย`:'';
- $('grid').setAttribute('aria-pressed',gridOn);for(const i of['bgpick','frame','lines','grid','resetAll'])$(i).disabled=!on;$('dA').disabled=$('copy').disabled=!on||!edited();$('dB').disabled=!S.L.length;
+ $('bgw').hidden=!on||!S.bg||!!r||frameOn;$('bgm').disabled=!S.bg||S.bg.s<=1.001;const gn=on&&S.bg&&!S.bg.url&&cur.bgs?.[S.bg.k]?.name,gu=on&&S.bg?.url;$('bgnote').hidden=!gn&&!gu;$('bgnote').textContent=gn?`งานนี้เปลี่ยนพื้นหลัง: แนบไฟล์ “${gn}” เป็นรูปที่ 3 ด้วย`:gu?'งานนี้เปลี่ยนพื้นหลัง: ลิงก์อยู่ในพรอมพ์แล้ว ไม่ต้องแนบรูปเพิ่ม':'';
+ $('bgm').hidden=$('bgp').hidden=!S.bg?.k;$('bgpick').hidden=!gu;$('bgpick').textContent=S.bg?.k?'เปลี่ยนภาพตัวอย่าง':'ใส่ภาพตัวอย่าง';$('bgurl').disabled=!on;if(document.activeElement!==$('bgurl'))$('bgurl').value=gu||'';
+ $('grid').setAttribute('aria-pressed',gridOn);for(const i of['frame','lines','grid','resetAll'])$(i).disabled=!on;$('dA').disabled=$('copy').disabled=!on||!edited();$('dB').disabled=!S.L.length;
  $('frame').setAttribute('aria-pressed',frameOn);$('ratio').hidden=!frameOn;$('lines').setAttribute('aria-pressed',showLines);
  $('acts').hidden=$('cmdw').hidden=!on||!r||frameOn;
  if(r){for(const b of $('acts').children)if(b.dataset.a!=='lock')b.disabled=!!r.lock;else b.setAttribute('aria-pressed',!!r.lock);$('lockt').textContent=r.lock?'ปลดล็อค':'ล็อค';
@@ -388,7 +398,7 @@ function prompt(){
   edit.push(`${edit.length+1}. ${ttl(r)}\n${a.join('\n')}`)}
  const del=S.R.filter(r=>r.del).map(r=>`- ${ttl(r)}: เดิมอยู่ที่ ${pos(r.src)}`);
  const lap=live.some((r,i)=>live.some((q,j)=>j>i&&overlap(r.a,q.a)));
- const out=[`ชื่องาน: ${fname}`,`ช่วยแก้ composition ของภาพ AW ตามรูปที่แนบ ${S.bg?3:2} รูป`,`รูปที่ 1 = ก่อนแก้ (กล่องสีบอกว่าตรงไหนคืออะไร)\nรูปที่ 2 = หลังแก้ (กล่องสีบอกตำแหน่งและขนาดที่ต้องการ)${S.bg?'\nรูปที่ 3 = ภาพพื้นหลังใหม่':''}`,
+ const out=[`ชื่องาน: ${fname}`,`ช่วยแก้ composition ของภาพ AW ตามรูปที่แนบ ${S.bg&&!S.bg.url?3:2} รูป`,`รูปที่ 1 = ก่อนแก้ (กล่องสีบอกว่าตรงไหนคืออะไร)\nรูปที่ 2 = หลังแก้ (กล่องสีบอกตำแหน่งและขนาดที่ต้องการ)${S.bg?S.bg.url?`\nภาพพื้นหลังใหม่ = ${S.bg.url}`:'\nรูปที่ 3 = ภาพพื้นหลังใหม่':''}`,
  `ขนาดภาพก่อนแก้ ${W}×${H} px\nขนาดภาพหลังแก้ ${R(F.w)}×${R(F.h)} px${S.F?` (ครอปจากภาพเดิม เริ่มที่ x ${R(F.x)}, y ${R(F.y)})`:''}\nพิกัดเริ่มจากมุมซ้ายบนของแต่ละรูป หน่วยเป็น px`];
  out.push(`กล่องคลุมไม่ครบ ให้ถือว่าคลุมทั้งชิ้นเสมอ
 - กล่องสีบอกว่าหมายถึงชิ้นไหน ไม่ใช่เส้นตัด ถ้ากล่องตัดโดนบางตัวอักษร บางบรรทัด หรือบางส่วนของสินค้า โลโก้ ไอคอน ปุ่ม ให้นับเป็นทั้งชิ้นนั้น
@@ -398,12 +408,15 @@ function prompt(){
 - ข้อยกเว้นเดียว: กล่องที่มีบรรทัด "ครอป:" คือตั้งใจตัดจริง`);
  out.push(`ขอบเขตการแก้
 - แก้เฉพาะจุดที่มีกล่องสีและอยู่ในรายการด้านล่างเท่านั้น
-- ชิ้นที่ไม่มีกล่องสีเลยไม่ต้องแก้ ให้คงไว้เหมือนเดิมทั้งหน้าตา ขนาด และตำแหน่ง การไม่มีกล่องไม่ได้แปลว่าให้ลบหรือลืมใส่${z||S.F||S.bg?`\n- ข้อยกเว้นเดียว: ${[S.bg?'ภาพพื้นหลังและพร็อพเดิมเปลี่ยนเป็นรูปที่ 3':'',z?'พร็อพและพื้นหลังในภาพถ่ายซูมตามฉาก':'',S.F?'ขอบภาพถูกครอปตามขนาดใหม่':''].filter(Boolean).join(' และ')}`:''}
+- ชิ้นที่ไม่มีกล่องสีเลยไม่ต้องแก้ ให้คงไว้เหมือนเดิมทั้งหน้าตา ขนาด และตำแหน่ง การไม่มีกล่องไม่ได้แปลว่าให้ลบหรือลืมใส่${z||S.F||S.bg?`\n- ข้อยกเว้นเดียว: ${[S.bg?`ภาพพื้นหลังและพร็อพเดิมเปลี่ยนเป็น${S.bg.url?'รูปจากลิงก์':'รูปที่ 3'}`:'',z?'พร็อพและพื้นหลังในภาพถ่ายซูมตามฉาก':'',S.F?'ขอบภาพถูกครอปตามขนาดใหม่':''].filter(Boolean).join(' และ')}`:''}
 - ถ้าตำแหน่งใหม่ไปทับสิ่งที่ไม่มีกล่อง ให้แจ้งก่อน ห้ามย้ายหรือลบสิ่งนั้นเอง`);
- if(S.bg){const q=bgRect(),b=S.bg;out.push(`สำคัญ: เปลี่ยนภาพพื้นหลัง
-- ใช้รูปที่ 3 (ขนาด ${b.w}×${b.h} px) แทนภาพพื้นหลังและพร็อพเดิมทั้งหมด ถ้าไม่มีรูปที่ 3 แนบมา ให้ถามขอก่อน ห้ามสร้างพื้นหลังเอง
+ if(S.bg){const b=S.bg,q=b.k?bgRect():null,pc=n=>(n*100).toFixed(1)+'%';out.push(`สำคัญ: เปลี่ยนภาพพื้นหลัง
+${b.url?`- ดึงไฟล์รูปพื้นหลังจาก Google Drive ด้วยตัวเชื่อม Google Drive: ${b.url}
+- ใช้รูปนั้นแทนภาพพื้นหลังและพร็อพเดิมทั้งหมด ถ้าเปิดลิงก์ไม่ได้ ให้หยุดและแจ้งว่าเปิดไม่ได้ ห้ามสร้างพื้นหลังเองหรือใช้รูปอื่นแทน
+- ${q?`ส่วนของรูปที่ต้องเห็น (คิดเป็น % ของรูปต้นฉบับ): เริ่มจากซ้าย ${pc((F.x-q.x)/q.w)}, จากบน ${pc((F.y-q.y)/q.h)}, กว้าง ${pc(F.w/q.w)}, สูง ${pc(F.h/q.h)} แล้วย่อหรือขยายส่วนนี้ให้เต็มภาพพอดี`:'ย่อหรือขยายให้เต็มภาพ จัดกึ่งกลาง แล้วตัดส่วนที่เกินขอบทิ้ง'} ห้ามบีบหรือยืดภาพ
+- ${q?'พื้นหลังในรูปที่ 2 เป็นแค่ภาพตัวอย่าง ความละเอียดต่ำ ให้ใช้ไฟล์จากลิงก์เท่านั้น':'พื้นหลังสีเทาในรูปที่ 2 เป็นแค่ตัวแทน ไม่ใช่ดีไซน์'}`:`- ใช้รูปที่ 3 (ขนาด ${b.w}×${b.h} px) แทนภาพพื้นหลังและพร็อพเดิมทั้งหมด ถ้าไม่มีรูปที่ 3 แนบมา ให้ถามขอก่อน ห้ามสร้างพื้นหลังเอง
 - ย่อหรือขยายรูปที่ 3 เป็น ${R(q.w)}×${R(q.h)} px วางมุมซ้ายบนที่ x ${R(q.x-F.x)}, y ${R(q.y-F.y)} แล้วตัดส่วนที่เกินขอบทิ้ง ห้ามบีบหรือยืดภาพ
-- ส่วนของรูปที่ 3 ที่ต้องเห็น: ${pos({x:(F.x-q.x)/q.s,y:(F.y-q.y)/q.s,w:F.w/q.s,h:F.h/q.s})}
+- ส่วนของรูปที่ 3 ที่ต้องเห็น: ${pos({x:(F.x-q.x)/q.s,y:(F.y-q.y)/q.s,w:F.w/q.s,h:F.h/q.s})}`}
 - สินค้า โลโก้ ไอคอน ข้อความ และ CTA ต้องไดคัตสะอาด ไม่มีพื้นหลังเดิมติดมา
 - ปรับแสงและเงาใต้สินค้าให้เข้ากับพื้นหลังใหม่ โดยไม่เปลี่ยนสี รูปทรง หรือฉลากสินค้า
 - สินค้า โลโก้ ไอคอน และข้อความที่ไม่มีกล่อง ให้ดูจากรูปที่ 1 แล้ววางไว้ที่เดิมบนพื้นหลังใหม่ แม้รูปที่ 2 จะไม่แสดง`)}
@@ -456,7 +469,7 @@ $('cR').onpointerdown=e=>{if(e.button)return;active='R';const c=$('cR'),p=at(c,e
  if(frameOn){const F=frame(),h=hit(F,p,tol);drag=h?{k:'fsize',h,o:cp(F)}:inside(p,F)?{k:'fmove',o:cp(F)}:null;if(drag)Object.assign(drag,{p,s,c:'R'});return}
  let r=getR(),h=r&&!r.lock&&hit(r.a,p,tol);
  if(!h){if(!(r&&inside(p,r.a)&&crop)){const u=S.R.filter(q=>!q.del&&inside(p,q.a)&&!(q.lock&&r&&!r.lock&&inside(p,r.a))).sort((a,b)=>a.a.w*a.a.h-b.a.w*b.a.h)[0];if(!r||!inside(p,r.a)||u.a.w*u.a.h<r.a.w*r.a.h){if(!u||u.id!==selR)crop=false;r=u;selR=u?u.id:0}}}
- drag=r&&!r.lock?{k:h?(crop?'crop':'size'):'move',h,o:cp(r.a),oc:cp(r.crop),r,p,s,c:'R'}:!r&&S.bg?{k:'bg',o:{...S.bg},p,s,c:'R'}:null;ui()};
+ drag=r&&!r.lock?{k:h?(crop?'crop':'size'):'move',h,o:cp(r.a),oc:cp(r.crop),r,p,s,c:'R'}:!r&&S.bg?.k?{k:'bg',o:{...S.bg},p,s,c:'R'}:null;ui()};
 $('cR').onpointermove=e=>{const c=$('cR'),p=at(c,e);
  if(!drag||drag.c!=='R'){const l=lockAt(p,e,c.k);c.title=l?(S.R.find(q=>q.id===l.id)?.lock?'ปลดล็อค':'ล็อค'):'';if(l){c.style.cursor='pointer';return}const g=getR(),r=frameOn?frame():g&&!g.lock?g.a:null,h=r&&hit(r,p,10/c.k);c.style.cursor=h?h+'-resize':(frameOn?inside(p,r):S.R.some(q=>!q.del&&!q.lock&&inside(p,q.a)))?'move':'default';return}
  const dx=p.x-drag.p.x,dy=p.y-drag.p.y,o=drag.o,r=drag.r,min=14/c.k;guides=[];
@@ -496,6 +509,7 @@ const delL=()=>act(()=>{S.L=S.L.filter(b=>b.id!==selL);selL=0});$('delL').onclic
 $('frame').onclick=()=>{frameOn=!frameOn;crop=false;active='R';ui()};
 $('ratio').onchange=()=>act(()=>{const q=ratio();if(!q)return;const F=frame();let w=F.w,h=w/q;if(h>H){h=H;w=h*q}const cx=F.x+F.w/2,cy=F.y+F.h/2;S.F={x:Math.max(0,Math.min(W-w,cx-w/2)),y:Math.max(0,Math.min(H-h,cy-h/2)),w,h};if(same(S.F,full()))S.F=null});
 $('lines').onclick=()=>{showLines=!showLines;ui()};
+$('bgurl').onchange=e=>{const v=e.target.value;e.target.blur();setUrl(v)};$('bgurl').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 $('bgpick').onclick=()=>$('bgfile').click();$('bgfile').onchange=e=>{const f=e.target.files[0];e.target.value='';setBg(f)};
 $('bgp').onclick=()=>act(()=>{S.bg.s=Math.min(6,S.bg.s*1.1)});$('bgm').onclick=()=>act(()=>{S.bg.s=Math.max(1,S.bg.s/1.1)});$('bgx').onclick=()=>act(()=>{S.bg=null});
 $('grid').onclick=()=>{gridOn=!gridOn;try{localStorage.setItem('fix-compos-grid',gridOn?'1':'0')}catch{}ui()};
@@ -551,20 +565,20 @@ const busy=t=>{$('busyt').textContent=t;if(t&&!$('busy').open)$('busy').showModa
 const PIC=/^image\/(png|jpeg|webp|gif|bmp|avif)$/,ext=t=>({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'})[t]||'img';
 async function saveAll(){const L=jobs.filter(j=>j.blob&&!j.bad),back=cur,sy=scrollY,files=[],list=[],done=[];if(!L.length)return;
  try{for(const[i,j]of L.entries()){busy(`กำลังเซฟ ${i+1} จาก ${L.length} งาน`);if(cur!==j)await open(j);if(!img)continue;const no=String(jobs.indexOf(j)+1).padStart(2,'0'),dir=`${no}_${j.fname.replace(/[. ]+$/,'')}/`;
-  if(S.R.length&&edited()){files.push([dir+'1_before.jpg',await render(false)],[dir+'2_after.jpg',await render(true)]);const g=S.bg&&j.bgs?.[S.bg.k];if(g)files.push([dir+'3_background.'+ext(g.blob.type),g.blob]);files.push([dir+'prompt.txt',new Blob(['\ufeff'+prompt()])]);done.push(j)}
+  if(S.R.length&&edited()){files.push([dir+'1_before.jpg',await render(false)],[dir+'2_after.jpg',await render(true)]);const g=S.bg&&j.bgs?.[S.bg.k];if(g&&!S.bg.url)files.push([dir+'3_background.'+ext(g.blob.type),g.blob]);files.push([dir+'prompt.txt',new Blob(['\ufeff'+prompt()])]);done.push(j)}
   const bg=[];for(const[k,g]of Object.entries(j.bgs||{}))if(S.bg?.k===k){const n=`data/${i}_bg`;files.push([n,g.blob]);bg.push({k,name:g.name,type:g.blob.type,file:n})}
   files.push([`data/${i}_aw`,j.blob]);list.push({fname:j.fname,size:j.size||'',type:j.blob.type,file:`data/${i}_aw`,S:cp(S),bg})}
-  files.unshift(['อ่านก่อน.txt',new Blob(['\ufeff'+`ไฟล์งานจาก Fix Compos (${list.length} งาน แก้แล้ว ${done.length} งาน)\r\n\r\nใช้ได้ 2 แบบ\r\n1. ใช้เลย: แตก ZIP เปิดโฟลเดอร์ของแต่ละ AW แนบรูปเรียงตามเลข 1, 2 (และ 3 ถ้ามี) ในแชทที่สร้างงานนั้น แล้วคัดลอกข้อความใน prompt.txt ไปวาง\r\n2. ดูหรือแก้ต่อ: ไม่ต้องแตก ZIP ลากทั้งไฟล์ไปวางในหน้า Fix Compos\r\n\r\nโฟลเดอร์ data และไฟล์ fix-compos.json ใช้สำหรับเปิดต่อใน Fix Compos ไม่ต้องส่งให้ Claude`])]);
+  files.unshift(['อ่านก่อน.txt',new Blob(['\ufeff'+`ไฟล์งานจาก Fix Compos (${list.length} งาน แก้แล้ว ${done.length} งาน)\r\n\r\nใช้ได้ 3 แบบ\r\n1. ใช้เลย: แตก ZIP เปิดโฟลเดอร์ของแต่ละ AW แนบรูปเรียงตามเลข 1, 2 (และ 3 ถ้ามี) ในแชทที่สร้างงานนั้น แล้วคัดลอกข้อความใน prompt.txt ไปวาง\r\n2. ดูหรือแก้ต่อ: ไม่ต้องแตก ZIP ลากทั้งไฟล์ไปวางในหน้า Fix Compos\r\n3. ให้ Claude ทำหลายงานในครั้งเดียว: แนบทั้ง ZIP ในแชทที่สร้างงานนั้น แล้วส่งข้อความนี้\r\n   "แตก ZIP นี้ แล้วแก้ทีละงานตามโฟลเดอร์ที่ขึ้นต้นด้วยตัวเลข โดยอ่าน prompt.txt คู่กับรูปในโฟลเดอร์เดียวกัน ห้ามใช้โฟลเดอร์ data ถ้างานไหนไม่มีไฟล์ต้นฉบับในแชทนี้ ให้ข้ามและแจ้งชื่องาน"\r\n   ถ้าแนบ ZIP ไม่ได้ ให้ใช้วิธีที่ 1\r\n\r\nโฟลเดอร์ data และไฟล์ fix-compos.json ใช้สำหรับเปิดต่อใน Fix Compos ไม่ต้องส่งให้ Claude`])]);
   files.push(['fix-compos.json',new Blob([JSON.stringify({app:'fix-compos',v:1,jobs:list})])]);
   const z=await zip(files),d=new Date(),q=n=>String(n).padStart(2,'0');if(back){if(cur!==back)await open(back)}else shut();scrollTo(0,sy);busy('');
   await put(z,`Fix Compos ${d.getFullYear()}-${q(d.getMonth()+1)}-${q(d.getDate())} ${q(d.getHours())}${q(d.getMinutes())}.zip`,()=>{for(const j of done)j.dB=j.dA=true;bars();save()});
   if(list.length>done.length)note(`เซฟแล้ว ${list.length} งาน มี ${list.length-done.length} งานที่ยังไม่ได้แก้`)
  }catch(e){busy('');note('เซฟไม่สำเร็จ ลองใหม่อีกครั้ง')}}
 function safeS(q){const num=v=>{if(!Number.isFinite(+v))throw 0;return+v},rc=o=>({x:num(o.x),y:num(o.y),w:Math.max(1,num(o.w)),h:Math.max(1,num(o.h))}),ty=t=>{if(!KEYS.includes(t))throw 0;return t};
- return{L:q.L.map(b=>({id:num(b.id),type:ty(b.type),b:rc(b.b)})),R:q.R.map(o=>({id:num(o.id),type:ty(o.type),src:rc(o.src),crop:rc(o.crop),a:rc(o.a),del:!!o.del,lock:!!o.lock,cmd:(o.cmd||[]).filter(k=>Object.hasOwn(C,k))})),F:q.F?rc(q.F):null,n:num(q.n),scene:!!q.scene,bg:q.bg?{k:String(q.bg.k),w:num(q.bg.w),h:num(q.bg.h),s:num(q.bg.s),x:num(q.bg.x),y:num(q.bg.y)}:null}}
+ return{L:q.L.map(b=>({id:num(b.id),type:ty(b.type),b:rc(b.b)})),R:q.R.map(o=>({id:num(o.id),type:ty(o.type),src:rc(o.src),crop:rc(o.crop),a:rc(o.a),del:!!o.del,lock:!!o.lock,cmd:(o.cmd||[]).filter(k=>Object.hasOwn(C,k))})),F:q.F?rc(q.F):null,n:num(q.n),scene:!!q.scene,bg:q.bg?{url:bgUrl(q.bg.url),k:q.bg.k==null?null:String(q.bg.k),w:num(q.bg.w),h:num(q.bg.h),s:num(q.bg.s),x:num(q.bg.x),y:num(q.bg.y)}:null}}
 async function openZip(f){busy('กำลังเปิดไฟล์งาน');let first=null,n=0;try{const m=await unzip(f),key=[...m.keys()].find(k=>k.endsWith('fix-compos.json'));if(!key)throw 0;const base=key.slice(0,-15),d=JSON.parse(await(await m.get(key)('')).text());if(d.app!=='fix-compos')throw 0;
   const get=(q,t)=>{if(!PIC.test(t)||!m.has(base+q))throw 0;return m.get(base+q)(t)},add=[];
-  for(const q of d.jobs){const bgs={};for(const g of q.bg||[])bgs[String(g.k)]={blob:await get(g.file,g.type),name:String(g.name)};const st=safeS(q.S);if(st.bg&&!bgs[st.bg.k])st.bg=null;add.push({blob:await get(q.file,q.type),size:/^\d+x\d+$/.test(q.size)?q.size:'',S:st,bgs,nm:clean(q.fname+'.x')})}
+  for(const q of d.jobs){const bgs={};for(const g of q.bg||[])bgs[String(g.k)]={blob:await get(g.file,g.type),name:String(g.name)};const st=safeS(q.S);if(st.bg&&!bgs[st.bg.k])st.bg=st.bg.url?{...st.bg,k:null}:null;add.push({blob:await get(q.file,q.type),size:/^\d+x\d+$/.test(q.size)?q.size:'',S:st,bgs,nm:clean(q.fname+'.x')})}
   if(!add.length)throw 0;touched=true;if(cur&&!cur.blob){const e=cur;shut();jobs=jobs.filter(j=>j!==e);e.el.remove()}
   for(const{nm,...q}of add){const j=addJob(null,q);j.fname=uniq(nm,j);first=first||j;n++}
  }catch{busy('');if(!cur&&!jobs.length)open(addJob());note('เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ ZIP ที่เซฟจาก Fix Compos');$('msg').textContent=img?'':'เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ ZIP ที่เซฟจาก Fix Compos';return}
