@@ -45,7 +45,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
 @media(max-width:860px){#board{display:block}.pane{display:block}.pane+.pane{border-left:0}.foot{min-height:0}.pane>.stage{padding:14px;min-height:300px}}
 </style>
 <header class="row">
-  <h1><i class="reg" aria-hidden="true"></i>Fix Compos</h1><span class="soft">v3.1</span><nav id="tabs" aria-label="เครื่องมือ"><button data-tab="fc" aria-pressed="true">Fix Compos</button><button data-tab="rt" aria-pressed="false">Retouch</button></nav><span class="sp"></span><span id="fcTools" class="row"><span class="soft" id="count"></span><button id="openzip">เปิดไฟล์งาน</button><button class="ok" id="savezip" disabled>Export all edits</button></span><span id="rtTools"><button class="ok" id="rtExport">Export all edits</button></span><input type="file" id="zipfile" accept=".zip" hidden>
+  <h1><i class="reg" aria-hidden="true"></i>Fix Compos</h1><span class="soft">v3.2</span><nav id="tabs" aria-label="เครื่องมือ"><button data-tab="fc" aria-pressed="true">Fix Compos</button><button data-tab="rt" aria-pressed="false">Retouch</button></nav><span class="sp"></span><span id="fcTools" class="row"><span class="soft" id="count"></span><button id="openzip">เปิดไฟล์งาน</button><button class="ok" id="savezip" disabled>Export all edits</button></span><span id="rtTools"><button class="ok" id="rtExport">Export all edits</button></span><input type="file" id="zipfile" accept=".zip" hidden>
   <input type="file" id="file" accept="image/*,.zip" multiple hidden><input type="file" id="bgfile" accept="image/*" hidden>
 </header>
 <main id="fc">
@@ -655,7 +655,7 @@ body[data-tab=rt] #fc,body[data-tab=rt] #fcTools{display:none}body:not([data-tab
 .ri[aria-current=true]{border-color:var(--cyan);box-shadow:inset 0 0 0 1px var(--cyan)}
 #rtOpt{border:1px solid var(--line);border-radius:4px;padding:12px;display:grid;gap:10px}
 #rtOpt .chips{display:flex;flex-wrap:wrap;gap:6px}#rtOpt .chips button{min-height:36px;padding:4px 10px;font-size:14px}
-#rtOpt h3{margin:0;font-size:15px}
+#rtOpt h3{margin:0;font-size:15px;flex:1}.oh{display:flex;align-items:center;gap:8px}.oh .ic{min-height:36px;width:36px;flex:none}.oh .ic svg{width:16px;height:16px}
 .swatch{width:28px;height:28px;border-radius:4px;border:1px solid var(--line);flex:none}
 #rtOut{display:grid;grid-template-columns:minmax(260px,1fr) 2fr;gap:28px;padding:26px 20px 40px;border-top:3px solid var(--ink)}
 #rtOut .dl{display:grid;gap:8px;max-width:320px;margin-top:10px}
@@ -727,6 +727,14 @@ const item=()=>S().m.find(m=>m.id===sel);
 const num=m=>S().m.indexOf(m)+1;
 const ang=(a,b,c)=>{let d=Math.abs(Math.atan2(a.y-b.y,a.x-b.x)-Math.atan2(c.y-b.y,c.x-b.x))*180/Math.PI;return Math.round(d>180?360-d:d)};
 const rot=(p,c,t)=>({x:c.x+(p.x-c.x)*Math.cos(t)-(p.y-c.y)*Math.sin(t),y:c.y+(p.x-c.x)*Math.sin(t)+(p.y-c.y)*Math.cos(t)});
+const WHO=['คนเดียวในภาพ','คนหน้า','คนหลัง','คนซ้ายของภาพ','คนขวาของภาพ'],SIDE=['ซ้ายของแบบ','ขวาของแบบ'];
+const norm=a=>((a+540)%360)-180;
+function motion(m){if(m.n.length<2)return null;const A=m.n[0],t=norm((Math.atan2(m.n[1].y-A.y,m.n[1].x-A.x)-Math.atan2(m.j[1].y-m.j[0].y,m.j[1].x-m.j[0].x))*180/Math.PI),
+ up=m.n[1].y<m.j[1].y-2,bend=m.n.length>2?ang(m.n[0],m.n[1],m.n[2])-ang(m.j[0],m.j[1],m.j[2]):0;return{t:Math.round(Math.abs(t)),up,bend:Math.round(bend),fold:m.n.length>2&&ang(m.n[0],m.n[1],m.n[2])<35}}
+function warpSay(m){const o=m.o,v=motion(m);if(!v)return'';const limb=o.part+(o.side?o.side.replace('ของแบบ',''):''),who=o.who&&o.who!=='คนเดียวในภาพ'?o.who:'แบบ',J=i=>jn(m,i).replace(/^ข้อ|^หัว/,'')||jn(m,i),p=[];
+ if(v.t>=3)p.push(`${v.up?'ยก':'ลด'}${limb}ของ${who}${v.up?'ให้สูงขึ้น':'ให้ต่ำลง'}ราว ${v.t}° โดยหมุนจาก${jn(m,0)}`);
+ if(Math.abs(v.bend)>=5)p.push(`${v.bend<0?'งอ':'เหยียด'}${jn(m,1)}${v.bend<0?'เพิ่ม':'ออก'}ราว ${Math.abs(v.bend)}°`);
+ if(!p.length)return'';return p.length===1&&v.t<3?`${p[0].replace(jn(m,1),jn(m,1)+'ของ'+limb+'ของ'+who)}`:p.join(' และ')}
 const xy=p=>`x ${Math.round(p.x)}, y ${Math.round(p.y)}`;
 async function decode(b){const u=URL.createObjectURL(b),i=new Image();i.src=u;try{await i.decode();if(!i.naturalWidth)throw 0;const s=Math.min(1,4096/Math.max(i.naturalWidth,i.naturalHeight)),c=mk(i.naturalWidth*s,i.naturalHeight*s),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);return c}catch{return null}finally{URL.revokeObjectURL(u)}}
 /* ---------- history ---------- */
@@ -789,7 +797,7 @@ cvs.onpointerdown=e=>{if(e.button||!cur)return;const p=at(e),tol=(e.pointerType=
  if(tool==='move'){if(m?.t==='move'){const h=corners(m.d).find(q=>dist(q,p)<tol*1.5);if(h){drag={k:'scale',h:h.h,o:cp(m.d),m,b,p};return}if(p.x>m.d.x&&p.x<m.d.x+m.d.w&&p.y>m.d.y&&p.y<m.d.y+m.d.h){drag={k:'drag',o:cp(m.d),m,b,p};return}}
   const hit=S().m.slice().reverse().find(q=>q.t==='move'&&p.x>q.d.x&&p.x<q.d.x+q.d.w&&p.y>q.d.y&&p.y<q.d.y+q.d.h);if(hit){sel=hit.id;drag={k:'drag',o:cp(hit.d),m:hit,b,p};ui();return}
   drag={k:'box',a:lim(p),b};return}
- if(tool==='warp'){const bm=S().m.find(q=>q.id===building);if(bm){const q=lim(p);bm.j.push(q);bm.n.push({...q});if(bm.j.length>=3)building=null;commit(b);return}
+ if(tool==='warp'){const bm=S().m.find(q=>q.id===building);if(bm){const q=lim(p);if(dist(q,bm.j.at(-1))<.04*Math.min(W(),H())){$('rtHint').textContent=`จุดใกล้กันเกินไป ให้คลิกจุดที่ ${bm.j.length+1} ห่างจากจุดก่อนหน้า`;return}bm.j.push(q);bm.n.push({...q});if(bm.j.length>=3)building=null;commit(b);return}
   for(const q of S().m.slice().reverse())if(q.t==='warp'&&q.j.length===q.n.length){const i=q.n.findIndex((pt,k)=>k>0&&dist(pt,p)<tol*1.6);if(i>0){sel=q.id;fresh=false;drag={k:'joint',m:q,i,b};ui();return}if(dist(q.n[0],p)<tol*1.6){sel=q.id;fresh=false;ui();drag={k:'none',b};return}}
   const m={id:S().n++,t:'warp',j:[lim(p)],n:[lim(p)],o:defaults('warp')};S().m.push(m);sel=m.id;building=m.id;fresh=false;commit(b);return}
  if(tool==='bg'){return}
@@ -798,7 +806,7 @@ cvs.onpointerdown=e=>{if(e.button||!cur)return;const p=at(e),tol=(e.pointerType=
 cvs.onpointermove=e=>{if(!cur)return;const p=at(e);hover=p;if(!drag){const u=1/cvs.k;cvs.style.cursor=badgeAt(p)?'pointer':TL[tool].brush?'none':tool==='bg'?'default':'crosshair';draw();return}
  const d=drag;if(d.k==='paint'){const l=d.s.p.at(-1),q=lim(p);if(dist(l,q)>d.s.r*.15)d.s.p.push(q)}
  else if(d.k==='box'){const q=lim(p);d.r={x:Math.min(d.a.x,q.x),y:Math.min(d.a.y,q.y),w:Math.abs(d.a.x-q.x),h:Math.abs(d.a.y-q.y)}}
- else if(d.k==='joint'){const m=d.m,i=d.i,pv=m.n[i-1],q=lim(p),t=Math.atan2(q.y-pv.y,q.x-pv.x)-Math.atan2(m.n[i].y-pv.y,m.n[i].x-pv.x);for(let k=i;k<m.n.length;k++)m.n[k]=rot(m.n[k],pv,t)}
+ else if(d.k==='joint'){const m=d.m,i=d.i;m.o.say='';const pv=m.n[i-1],q=lim(p),t=Math.atan2(q.y-pv.y,q.x-pv.x)-Math.atan2(m.n[i].y-pv.y,m.n[i].x-pv.x);for(let k=i;k<m.n.length;k++)m.n[k]=rot(m.n[k],pv,t)}
  else if(d.k==='drag'){d.m.d={...d.o,x:d.o.x+p.x-d.p.x,y:d.o.y+p.y-d.p.y}}
  else if(d.k==='scale'){const o=d.o,ax=d.h.includes('w')?o.x+o.w:o.x,ay=d.h.includes('n')?o.y+o.h:o.y,f=Math.max(.05,Math.max(Math.abs(p.x-ax)/o.w,Math.abs(p.y-ay)/o.h)),w=o.w*f,h=o.h*f;d.m.d={x:d.h.includes('w')?ax-w:ax,y:d.h.includes('n')?ay-h:ay,w,h}}
  draw()};
@@ -807,11 +815,11 @@ cvs.onpointerup=()=>{const d=drag;drag=null;if(!d)return;const u=1/cvs.k;
  if(d.k==='box'&&d.r&&d.r.w>8*u&&d.r.h>8*u){const m={id:S().n++,t:'move',s:cp(d.r),d:cp(d.r),rot:0,flip:false,o:defaults('move')};S().m.push(m);sel=m.id}
  commit(d.b)};
 cvs.onpointercancel=()=>{if(drag){cur.st=JSON.parse(drag.b);drag=null;ui()}};
-function defaults(t){return{skin:{p:['สิวและจุดด่าง'],lv:'ธรรมชาติ',note:''},hand:{p:[],note:''},spot:{mode:'remove',text:'',note:''},protect:{note:''},warp:{part:'แขน',note:''},move:{fill:true,note:''}}[t]||{note:''}}
+function defaults(t){return{skin:{p:['สิวและจุดด่าง'],lv:'ธรรมชาติ',note:''},hand:{p:[],note:''},spot:{mode:'remove',text:'',note:''},protect:{note:''},warp:{part:'แขน',who:'',side:'',say:'',note:''},move:{fill:true,note:''}}[t]||{note:''}}
 /* ---------- side panel ---------- */
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function label(m){const o=m.o||{};if(m.t==='hand')return`มือ: ${o.p.join(', ')||'ยังไม่เลือกปัญหา'}`;if(m.t==='spot')return o.mode==='label'?`แก้ฉลาก${o.text?': '+o.text:''}`:'ลบจุด';
- if(m.t==='protect')return'พื้นที่ห้ามแก้';if(m.t==='warp')return m.n.length<2?`ขยับ${o.part}: คลิกจุดถัดไป`:`ขยับ${o.part}: ${m.n.map((p,i)=>jn(m,i)).join(' → ')}${m.n.some((p,i)=>dist(p,m.j[i])>2)?'':' (ยังไม่ได้ลากจุด)'}`;if(m.t==='lock')return'หมุดล็อค ห้ามขยับ';
+ if(m.t==='protect')return'พื้นที่ห้ามแก้';if(m.t==='warp')return m.n.length<2?`ขยับ${o.part}: คลิกจุดถัดไป`:(o.say||warpSay(m)||`ขยับ${o.part}: ลากจุด B หรือ C เพื่อจัดท่า`);if(m.t==='lock')return'หมุดล็อค ห้ามขยับ';
  if(m.t==='move'){const f=m.d.w/m.s.w;return`${o.note||'วัตถุ'}: ${Math.abs(f-1)>.02?(f>1?'ขยาย ':'ย่อ ')+f.toFixed(2)+' เท่า':'ย้ายตำแหน่ง'}${m.rot?' หมุน '+m.rot+'°':''}${m.flip?' พลิก':''}`}return''}
 function chips(key,list,val,multi){return`<div class="chips">${list.map(v=>`<button data-o="${key}" data-v="${esc(v)}" aria-pressed="${multi?val.includes(v):val===v}">${esc(v)}</button>`).join('')}</div>`}
 function opts(){const box=$('rtOpt'),m=item();if(tool==='skin'){const k=S().skin||{lv:null,p:[],tone:null},on2=!!k.lv;box.hidden=false;
@@ -829,18 +837,19 @@ function opts(){const box=$('rtOpt'),m=item();if(tool==='skin'){const k=S().skin
   box.querySelectorAll('[data-o=bgmode]').forEach(x=>x.onclick=()=>{const mode={'สีพื้น':'solid','ไล่สี':'grad','เปลี่ยนแค่โทน':'tone'}[x.dataset.v];if(S().bg)act(()=>{S().bg.mode=mode});else{bgD.mode=mode;opts()}});
   $('rtPickBg').onclick=()=>{const v=val();pick=hex=>{S().bg={...v,hex}};$('rtHint').textContent='คลิกบนรูปตรงสีที่ต้องการ'};
   $('rtBgSet').onclick=()=>act(()=>{S().bg=val()});if($('rtBgDel'))$('rtBgDel').onclick=()=>act(()=>{S().bg=null});return}
- if(!m){box.hidden=true;return}box.hidden=false;const o=m.o||{},n=num(m);let h=`<h3>ตั้งค่ารายการ ${n}: ${esc(TL[m.t].n)}</h3>`;
+ if(!m){box.hidden=true;return}box.hidden=false;const o=m.o||{},n=num(m);let h=`<div class="oh"><h3>ตั้งค่ารายการ ${n}: ${esc(TL[m.t].n)}</h3><button class="ic" id="rtItemDel" title="ลบรายการนี้" aria-label="ลบรายการ ${n}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>`;
  if(m.t==='hand')h+=`<span class="soft">ปัญหา</span>${chips('p',HAND,o.p,1)}`;
  if(m.t==='spot')h+=`${chips('mode',['ลบออก','แก้ฉลาก / ตัวอักษร'],o.mode==='label'?'แก้ฉลาก / ตัวอักษร':'ลบออก')}${o.mode==='label'?`<input type="text" id="rtText" value="${esc(o.text)}" placeholder="ข้อความที่ถูกต้องบนฉลาก"><span class="soft">แนบรูปสินค้าจริงด้วยปุ่ม "แนบรูปอ้างอิง"</span>`:''}`;
- if(m.t==='warp')h+=`<span class="soft">ส่วนที่ขยับ</span>${chips('part',PART,o.part)}<span class="soft">${m.j.length<3&&building===m.id?`คลิกบนรูปเพื่อวาง${jn(m,m.j.length)} หรือกด Enter เพื่อจบที่ ${m.j.length} จุด`:`จุด A (${jn(m,0)}) ล็อคอยู่ที่เดิม ลากจุด B${m.n.length>2?' หรือ C':''} เพื่อจัดท่าใหม่ ความยาวแต่ละท่อนคงเดิม`}</span>${m.n.some((p,i)=>dist(p,m.j[i])>2)?'<div class="row"><button data-wr="1">คืนท่าเดิม</button></div>':''}`;
+ if(m.t==='warp'){const v=motion(m),auto=warpSay(m);h+=`<span class="soft">คนไหน</span>${chips('who',WHO,o.who)}<span class="soft">ส่วนที่ขยับ</span>${chips('part',PART,o.part)}${['แขน','ขา'].includes(o.part)?`<span class="soft">ข้างไหน (ข้างของตัวแบบ ไม่ใช่ข้างในภาพ)</span>${chips('side',SIDE,o.side)}`:''}${v?.fold?'<span style="color:var(--danger,#c0392b);font-weight:500">ท่อนพับเกินธรรมชาติ ลองลากจุดให้กางออก</span>':''}${auto||o.say?`<span class="soft">คำสั่งที่จะส่ง (แก้ได้)</span><input type="text" id="rtSay" value="${esc(o.say||auto)}" maxlength="200">`:''}`}
+ if(m.t==='warp')h+=`<span class="soft">${m.j.length<3&&building===m.id?`คลิกบนรูปเพื่อวาง${jn(m,m.j.length)} หรือกด Enter เพื่อจบที่ ${m.j.length} จุด`:`จุด A (${jn(m,0)}) ล็อคอยู่ที่เดิม ลากจุด B${m.n.length>2?' หรือ C':''} เพื่อจัดท่าใหม่ ความยาวแต่ละท่อนคงเดิม`}</span>${m.n.some((p,i)=>dist(p,m.j[i])>2)?'<div class="row"><button data-wr="1">คืนท่าเดิม</button></div>':''}`;
  if(m.t==='move')h+=`<div class="row"><button data-r="-15">หมุน −15°</button><button data-r="15">หมุน +15°</button><button data-f="1" aria-pressed="${!!m.flip}">พลิกซ้าย-ขวา</button><button data-x="1">คืนค่าเดิม</button></div><label class="row" style="gap:8px"><input type="checkbox" id="rtFill" ${o.fill?'checked':''}> เติมพื้นหลังตรงที่ว่าง</label>`;
  if(m.t!=='lock')h+=`<input type="text" id="rtNote" value="${esc(o.note)}" placeholder="${m.t==='move'?'ชื่อวัตถุ เช่น แก้วกาแฟ':'หมายเหตุสั้นๆ (ไม่บังคับ)'}" maxlength="120">`;
- h+=`<div class="row"><button id="rtItemDel">ลบรายการนี้</button></div>`;box.innerHTML=h;
- box.querySelectorAll('[data-o]').forEach(x=>x.onclick=()=>act(()=>{const k=x.dataset.o,v=x.dataset.v;if(k==='p')o.p=o.p.includes(v)?o.p.filter(q=>q!==v):[...o.p,v];else if(k==='mode')o.mode=v==='ลบออก'?'remove':'label';else o[k]=v}));
+ box.innerHTML=h;
+ box.querySelectorAll('[data-o]').forEach(x=>x.onclick=()=>act(()=>{const k=x.dataset.o,v=x.dataset.v;if(k==='p')o.p=o.p.includes(v)?o.p.filter(q=>q!==v):[...o.p,v];else if(k==='who'||k==='side')o[k]=o[k]===v?'':v,o.say='';else if(k==='mode')o.mode=v==='ลบออก'?'remove':'label';else if(k!=='who'&&k!=='side'){o[k]=v;if(k==='part')o.say=''}}));
  box.querySelectorAll('[data-r]').forEach(x=>x.onclick=()=>act(()=>{m.rot=((m.rot||0)+ +x.dataset.r+540)%360-180}));
  box.querySelector('[data-wr]')?.addEventListener('click',()=>act(()=>{m.n=cp(m.j)}));box.querySelector('[data-f]')?.addEventListener('click',()=>act(()=>{m.flip=!m.flip}));box.querySelector('[data-x]')?.addEventListener('click',()=>act(()=>{m.d=cp(m.s);m.rot=0;m.flip=false}));
  if($('rtFill'))$('rtFill').onchange=e=>act(()=>{o.fill=e.target.checked});
- for(const[id,k]of[['rtNote','note'],['rtText','text']])if($(id))$(id).onchange=e=>act(()=>{o[k]=e.target.value.trim()});
+ for(const[id,k]of[['rtNote','note'],['rtText','text'],['rtSay','say']])if($(id))$(id).onchange=e=>act(()=>{o[k]=e.target.value.trim();if(k==='say'&&o.say===warpSay(m))o.say=''});
  $('rtItemDel').onclick=delItem}
 const delItem=()=>act(()=>{S().m=S().m.filter(q=>q.id!==sel);sel=0;fresh=true});
 /* ---------- prompt ---------- */
@@ -850,12 +859,12 @@ function prompt(){const st=S(),g=cur.ai!=='chatgpt',M=st.m,pxs=b=>b?`x ${Math.ro
  for(const m of M){const n=num(m),o=m.o||{},col={warp:'เส้นแดง',move:'กรอบเขียว',hand:'สีม่วง',spot:'สีฟ้า',protect:'สีเทา',lock:'วงกลมเทา'}[m.t],pos=`(${col}, ${where(bbox(m))})`,nt=o.note?` หมายเหตุ: ${o.note}`:'';
   if(m.t==='hand')L.push(`${n}. มือ ${pos}: แก้${o.p.join(', ')||'รูปมือให้ถูกต้อง'} ให้เป็นมือคน 5 นิ้วที่ถูกกายวิภาค คงท่าเดิมและสิ่งที่มือถืออยู่${nt}`);
   if(m.t==='spot')L.push(o.mode==='label'?`${n}. ฉลาก ${pos}: แก้ตัวอักษรบนฉลากให้ตรงกับสินค้าจริง${o.text?` ข้อความที่ถูกต้อง: "${o.text}"`:''}${refs?' ดูจากรูปอ้างอิง':''} ห้ามคิดตัวอักษรเอง${nt}`:`${n}. ลบจุด ${pos}: ลบสิ่งที่อยู่ในพื้นที่นี้ แล้วเติมพื้นหลังให้เนียนต่อกับรอบข้าง${nt}`);
-  if(m.t==='warp'&&m.n.length>1&&m.n.some((p,i)=>dist(p,m.j[i])>2)){const P=m.n.map((p,i)=>i?`   - จุด ${String.fromCharCode(65+i)} ${jn(m,i)}: ย้ายจาก ${xy(m.j[i])} ไป ${xy(p)}`:`   - จุด A ${jn(m,0)}: อยู่ที่เดิม ${xy(p)} ห้ามขยับ`),a3=m.n.length>2?`\n   - มุมที่${jn(m,1)}เปลี่ยนจาก ${ang(m.j[0],m.j[1],m.j[2])}° เป็น ${ang(m.n[0],m.n[1],m.n[2])}° (180° = เหยียดตรง)`:'',t=Math.round((Math.atan2(m.n[1].y-m.n[0].y,m.n[1].x-m.n[0].x)-Math.atan2(m.j[1].y-m.j[0].y,m.j[1].x-m.j[0].x))*180/Math.PI);
-   L.push(`${n}. ขยับ${o.part}ของแบบ ${pos}: จัดท่าให้ตรงกับเส้นทึบในรูป 2 (เส้นประ = ท่าเดิม)\n${P.join('\n')}${a3}\n   - ${o.part}ท่อนแรกหมุนรอบ${jn(m,0)} ${Math.abs(((t+540)%360)-180)}° ${((t+540)%360)-180>0?'ตามเข็มนาฬิกา':'ทวนเข็มนาฬิกา'} ความยาวแต่ละท่อนเท่าเดิม\n   - ส่วนอื่นของร่างกายอยู่ท่าเดิม เสื้อผ้าบนส่วนนี้ขยับตามแต่ต้องเป็นตัวเดิม${nt?'\n  '+nt:''}`)}
+  if(m.t==='warp'&&m.n.length>1&&m.n.some((p,i)=>dist(p,m.j[i])>2)){const P=m.n.map((p,i)=>i?`${jn(m,i)} ${xy(m.j[i])} → ${xy(p)}`:`${jn(m,0)} ${xy(p)} อยู่ที่เดิม`),say=o.say||warpSay(m)||`จัดท่า${o.part}ของแบบใหม่`;
+   L.push(`${n}. ${say}\n   - ท่าใหม่ดูจากเส้นทึบสีแดงในรูป 2 (เส้นประ = ท่าเดิม) ${pos}\n   - ${o.part}${o.side?o.side.replace('ของแบบ',''):''} = ข้างของตัวแบบ${o.side?' ไม่ใช่ข้างในภาพ':''} ความยาวแต่ละท่อนเท่าเดิม ข้อต่อและกายวิภาคต้องถูก\n   - วาด${o.part}ส่วนนี้ใหม่ได้ตามท่าใหม่ เสื้อผ้า ถุงเท้า รองเท้า และเงาขยับตาม แต่ต้องเป็นของเดิม ส่วนอื่นของร่างกายอยู่ท่าเดิม\n   - ข้อมูลเสริม (px): ${P.join(' | ')}${nt?'\n  '+nt:''}`)}
   if(m.t==='move'){const f=m.d.w/m.s.w;L.push(`${n}. ${o.note||'วัตถุ'} ${pos}: ย้ายสิ่งที่อยู่ในกรอบประ (${pxs(m.s)}) ไปวางตามกรอบทึบ (${pxs(m.d)})${Math.abs(f-1)>.02?` ${f>1?'ขยาย':'ย่อ'} ${f.toFixed(2)} เท่า`:''}${m.rot?` หมุน ${m.rot}°`:''}${m.flip?' พลิกซ้าย-ขวา':''}${o.fill?' เติมพื้นหลังตรงที่ว่างให้เนียน':''} ปรับแสงและเงาให้เข้ากับตำแหน่งใหม่`)}
   if(m.t==='lock')lock.push(`${n}`);if(m.t==='protect')prot.push(`${n}${o.note?' ('+o.note+')':''}`)}
  const keep='ห้ามเปลี่ยน: เสื้อผ้า ลายเสื้อ สีเสื้อ ทรงผม เครื่องประดับ สิ่งที่ถืออยู่ สินค้า พื้นหลัง และคนอื่นในภาพ ห้ามเพิ่มหรือลบวัตถุใดๆ ที่ไม่ได้สั่ง';
- const out=[`งาน: ${cur.fname}`,`นี่คือการรีทัชภาพเดิม ไม่ใช่สร้างภาพใหม่ แก้รูปที่ 1 ตามรายการด้านล่าง ตำแหน่งดูจากเลขบนรูปที่ 2${need?' และรูปที่ 3 (mask: สีขาว = พื้นที่ที่ให้แก้ สีดำ = ห้ามแตะ)':''}${refs?`\nรูปที่ ${need?4:3}${refs>1?`-${(need?4:3)+refs-1}`:''} = รูปอ้างอิงสินค้าจริง`:''}\nแก้เฉพาะจุดที่ระบุ ส่วนอื่นของภาพต้องเหมือนรูปที่ 1 ทุกพิกเซล และส่งภาพขนาด ${W()}×${H()} px เท่าเดิม\n${keep}`];
+ const out=[`งาน: ${cur.fname}`,`นี่คือการรีทัชภาพเดิม ไม่ใช่สร้างภาพใหม่ แก้รูปที่ 1 ตามรายการด้านล่าง ตำแหน่งดูจากเลขบนรูปที่ 2${need?' และรูปที่ 3 (mask: สีขาว = พื้นที่ที่ให้แก้ สีดำ = ห้ามแตะ)':''}${refs?`\nรูปที่ ${need?4:3}${refs>1?`-${(need?4:3)+refs-1}`:''} = รูปอ้างอิงสินค้าจริง`:''}\nแก้เฉพาะจุดที่ระบุ ส่วนอื่นของภาพต้องเหมือนรูปที่ 1 และส่งภาพขนาด ${W()}×${H()} px เท่าเดิม\n${keep}`];
  if(sk)out.push(`รีทัชผิว (ทุกคนในภาพ ไม่ขึ้นกับ mask): ผิวหน้า คอ แขน และขาที่เห็น ระดับ${sk.lv}${sk.p.length?` เน้น${sk.p.join(', ')}`:''} ${{'เบา':'ลบแค่จุดเด่นๆ','ธรรมชาติ':'ลบจุดและเกลี่ยโทนให้สม่ำเสมอ','เนียนมาก':'เกลี่ยให้เนียนแบบงานโฆษณา'}[sk.lv]} ใช้วิธีของ retoucher: frequency separation และ dodge & burn เก็บรูขุมขนและพื้นผิวผิวจริง ห้ามเนียนเป็นพลาสติก${sk.tone?` ปรับโทนสีผิวให้ใกล้ ${sk.tone}`:''} ห้ามเปลี่ยนรูปหน้า กล้ามเนื้อ หรือสีผิวโดยรวม`);
  if(L.length)out.push((g?'':'สิ่งที่ต้องแก้ (ทำทีละข้อตามลำดับ)\n')+L.join('\n'));
  if(lock.length)out.push(`หมุดล็อค ${lock.join(', ')}: ส่วนของร่างกายตรงหมุดห้ามขยับ`);
@@ -905,7 +914,7 @@ async function openZip(f){try{const m=await unzip(f),key=[...m.keys()].find(k=>k
   if(!first)throw 0;open(first);say(`เปิดไฟล์งานแล้ว ${d.jobs.length} งาน`)}catch{$('rtMsg').textContent='เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ ZIP ที่เซฟจากแท็บ Retouch';say('เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ ZIP ที่เซฟจากแท็บ Retouch')}}
 function safe(s){const N=v=>{if(!Number.isFinite(+v))throw 0;return+v},P=p=>({x:N(p.x),y:N(p.y)}),R=r=>({x:N(r.x),y:N(r.y),w:Math.max(1,N(r.w)),h:Math.max(1,N(r.h))}),str=v=>String(v||'').slice(0,200);
  const old=(s.m||[]).find(q=>q.t==='skin'),m=(s.m||[]).filter(q=>Object.hasOwn(TL,q.t)&&q.t!=='bg'&&q.t!=='skin').map(q=>{const o={id:N(q.id),t:q.t,o:{}};const qo=q.o||{};
-  for(const k of['note','text','lv','part','mode'])if(qo[k]!=null)o.o[k]=str(qo[k]);if(Array.isArray(qo.p))o.o.p=qo.p.map(str);if(/^#[0-9a-f]{6}$/i.test(qo.tone||''))o.o.tone=qo.tone;if(qo.fill!=null)o.o.fill=!!qo.fill;o.o={...defaults(q.t),...o.o};
+  for(const k of['note','text','lv','part','mode','who','side','say'])if(qo[k]!=null)o.o[k]=str(qo[k]);if(Array.isArray(qo.p))o.o.p=qo.p.map(str);if(/^#[0-9a-f]{6}$/i.test(qo.tone||''))o.o.tone=qo.tone;if(qo.fill!=null)o.o.fill=!!qo.fill;o.o={...defaults(q.t),...o.o};
   if(TL[q.t].brush)o.k=(q.k||[]).map(k=>({r:N(k.r),e:!!k.e,p:(k.p||[]).map(P)}));if(q.t==='warp'){o.j=(q.j||[]).slice(0,3).map(P);o.n=(q.n||[]).slice(0,3).map(P);if(!o.j.length||o.j.length!==o.n.length)return null}if(q.t==='lock')o.p=P(q.p);if(q.t==='move'){o.s=R(q.s);o.d=R(q.d);o.rot=N(q.rot||0);o.flip=!!q.flip}return o}).filter(Boolean);
  const hx=v=>/^#[0-9a-f]{6}$/i.test(v||'')?v:'#ffffff';const sk=s.skin||(old?{lv:old.o?.lv,p:old.o?.p,tone:old.o?.tone}:null);return{m,n:N(s.n||m.length+1),skin:sk&&LV.includes(sk.lv)?{lv:sk.lv,p:(Array.isArray(sk.p)?sk.p:[]).filter(v=>SKIN.includes(v)),tone:/^#[0-9a-f]{6}$/i.test(sk.tone||'')?sk.tone:null}:null,bg:s.bg?{hex:hx(s.bg.hex),hex2:hx(s.bg.hex2),mode:['solid','grad','tone'].includes(s.bg.mode)?s.bg.mode:'solid'}:null}}
 /* ---------- jobs ---------- */
