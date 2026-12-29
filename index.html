@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Fix Compos</title>
-<meta name="claude:search" content="A two-pane layout correction tool for ad artwork. The left pane marks product, logo, headline, sub headline, details and CTA with coloured boxes; the right pane moves, resizes, crops or removes those pieces. Downloads a before and an after image and writes a matching prompt with coordinates. Has a second Retouch tab for marking skin retouch, pose changes, object moves, background colour, protected areas, hands and labels for Gemini or ChatGPT. Holds many artworks in one page as collapsible rows, one open at a time. All jobs can be saved to one ZIP and reopened on another computer. Interface in Thai, like a simple markup or annotation editor.">
+<meta name="claude:search" content="A two-pane layout correction tool for ad artwork. The left pane marks product, logo, headline, sub headline, details and CTA with coloured boxes; the right pane moves, resizes, crops or removes those pieces. Downloads a before and an after image and writes a matching prompt with coordinates. Has a second Retouch tab for marking skin retouch, object moves, background colour, protected areas, hands and labels for Gemini or ChatGPT. Holds many artworks in one page as collapsible rows, one open at a time. All jobs can be saved to one ZIP and reopened on another computer. Interface in Thai, like a simple markup or annotation editor.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112..125,600..800&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
@@ -45,7 +45,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
 @media(max-width:860px){#board{display:block}.pane{display:block}.pane+.pane{border-left:0}.foot{min-height:0}.pane>.stage{padding:14px;min-height:300px}}
 </style>
 <header class="row">
-  <h1><i class="reg" aria-hidden="true"></i>Fix Compos</h1><span class="soft">v3.2</span><nav id="tabs" aria-label="เครื่องมือ"><button data-tab="fc" aria-pressed="true">Fix Compos</button><button data-tab="rt" aria-pressed="false">Retouch</button></nav><span class="sp"></span><span id="fcTools" class="row"><span class="soft" id="count"></span><button id="openzip">เปิดไฟล์งาน</button><button class="ok" id="savezip" disabled>Export all edits</button></span><span id="rtTools"><button class="ok" id="rtExport">Export all edits</button></span><input type="file" id="zipfile" accept=".zip" hidden>
+  <h1><i class="reg" aria-hidden="true"></i>Fix Compos</h1><span class="soft">v3.3</span><nav id="tabs" aria-label="เครื่องมือ"><button data-tab="fc" aria-pressed="true">Fix Compos</button><button data-tab="rt" aria-pressed="false">Retouch</button></nav><span class="sp"></span><span id="fcTools" class="row"><span class="soft" id="count"></span><button id="openzip">เปิดไฟล์งาน</button><button class="ok" id="savezip" disabled>Export all edits</button></span><span id="rtTools"><button class="ok" id="rtExport">Export all edits</button></span><input type="file" id="zipfile" accept=".zip" hidden>
   <input type="file" id="file" accept="image/*,.zip" multiple hidden><input type="file" id="bgfile" accept="image/*" hidden>
 </header>
 <main id="fc">
@@ -707,7 +707,7 @@ body[data-tab=rt] #fc,body[data-tab=rt] #fcTools{display:none}body:not([data-tab
 const $=id=>document.getElementById(id),cp=o=>JSON.parse(JSON.stringify(o)),on=()=>document.body.dataset.tab==='rt';
 const TL={
  skin:{n:'Retouch skin tone',s:'ผิว',c:'#ff9f1c'},
- warp:{n:'Puppet warp',s:'ขยับท่า',c:'#e63946'},
+ warp:{n:'Puppet warp',s:'ขยับท่า',c:'#e63946',hide:1},
  lock:{n:'หมุดล็อค',s:'หมุดล็อค',c:'#495057',hide:1},
  move:{n:'Transform Object',s:'ย้าย/ย่อขยาย',c:'#2a9d8f'},
  bg:{n:'เปลี่ยนสีพื้นหลัง',s:'สีพื้นหลัง',c:'#0093d0'},
@@ -716,7 +716,7 @@ const TL={
  spot:{n:'ลบจุด / แก้ฉลาก',s:'ลบจุด / ฉลาก',c:'#00a6d6',brush:1}};
 const SKIN=['สิวและจุดด่าง','สีผิวไม่สม่ำเสมอ','หน้ามัน','ใต้ตาคล้ำ','ริ้วรอย','ขนหรือผมชี้'],LV=['เบา','ธรรมชาติ','เนียนมาก'];
 const HAND=['นิ้วเกิน','นิ้วขาด','นิ้วติดกัน','มือบิดผิดรูป','เล็บผิดรูป'],PART=['แขน','ขา','ลำตัว','ศีรษะ','อื่นๆ'],JN={'แขน':['หัวไหล่','ข้อศอก','ข้อมือ'],'ขา':['สะโพก','หัวเข่า','ข้อเท้า'],'ลำตัว':['เอว','อก','คอ'],'ศีรษะ':['ฐานคอ','คาง','กลางศีรษะ']},jn=(m,i)=>(JN[m.o.part]||['จุดที่ 1','จุดที่ 2','จุดที่ 3'])[i];
-let building=null,bgD={hex:'#ffffff',hex2:'#e6e9ee',mode:'solid'},jobs=[],cur=null,nid=1,tool='warp',erase=false,fresh=true,sel=0,drag=null,pick=null,saved=[];
+let building=null,bgD={hex:'#ffffff',hex2:'#e6e9ee',mode:'solid'},jobs=[],cur=null,nid=1,tool='move',erase=false,fresh=true,sel=0,drag=null,pick=null,saved=[];
 const cvs=$('rtC');
 /* ---------- helpers ---------- */
 const mk=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c};
@@ -913,7 +913,7 @@ async function openZip(f){try{const m=await unzip(f),key=[...m.keys()].find(k=>k
   for(const q of d.jobs){if(!/^image\//.test(q.type))continue;const b=unb64(q.data,q.type),img=await decode(b);if(!img)continue;const j=add(b,img,clean(q.fname+'.x'));j.ai=q.ai==='chatgpt'?'chatgpt':'gemini';j.st=safe(q.st);j.refs=(q.refs||[]).filter(r=>/^image\//.test(r.type)).map(r=>unb64(r.data,r.type));first=first||j}
   if(!first)throw 0;open(first);say(`เปิดไฟล์งานแล้ว ${d.jobs.length} งาน`)}catch{$('rtMsg').textContent='เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ ZIP ที่เซฟจากแท็บ Retouch';say('เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ ZIP ที่เซฟจากแท็บ Retouch')}}
 function safe(s){const N=v=>{if(!Number.isFinite(+v))throw 0;return+v},P=p=>({x:N(p.x),y:N(p.y)}),R=r=>({x:N(r.x),y:N(r.y),w:Math.max(1,N(r.w)),h:Math.max(1,N(r.h))}),str=v=>String(v||'').slice(0,200);
- const old=(s.m||[]).find(q=>q.t==='skin'),m=(s.m||[]).filter(q=>Object.hasOwn(TL,q.t)&&q.t!=='bg'&&q.t!=='skin').map(q=>{const o={id:N(q.id),t:q.t,o:{}};const qo=q.o||{};
+ const old=(s.m||[]).find(q=>q.t==='skin'),m=(s.m||[]).filter(q=>Object.hasOwn(TL,q.t)&&q.t!=='bg'&&q.t!=='skin'&&q.t!=='warp'&&q.t!=='lock').map(q=>{const o={id:N(q.id),t:q.t,o:{}};const qo=q.o||{};
   for(const k of['note','text','lv','part','mode','who','side','say'])if(qo[k]!=null)o.o[k]=str(qo[k]);if(Array.isArray(qo.p))o.o.p=qo.p.map(str);if(/^#[0-9a-f]{6}$/i.test(qo.tone||''))o.o.tone=qo.tone;if(qo.fill!=null)o.o.fill=!!qo.fill;o.o={...defaults(q.t),...o.o};
   if(TL[q.t].brush)o.k=(q.k||[]).map(k=>({r:N(k.r),e:!!k.e,p:(k.p||[]).map(P)}));if(q.t==='warp'){o.j=(q.j||[]).slice(0,3).map(P);o.n=(q.n||[]).slice(0,3).map(P);if(!o.j.length||o.j.length!==o.n.length)return null}if(q.t==='lock')o.p=P(q.p);if(q.t==='move'){o.s=R(q.s);o.d=R(q.d);o.rot=N(q.rot||0);o.flip=!!q.flip}return o}).filter(Boolean);
  const hx=v=>/^#[0-9a-f]{6}$/i.test(v||'')?v:'#ffffff';const sk=s.skin||(old?{lv:old.o?.lv,p:old.o?.p,tone:old.o?.tone}:null);return{m,n:N(s.n||m.length+1),skin:sk&&LV.includes(sk.lv)?{lv:sk.lv,p:(Array.isArray(sk.p)?sk.p:[]).filter(v=>SKIN.includes(v)),tone:/^#[0-9a-f]{6}$/i.test(sk.tone||'')?sk.tone:null}:null,bg:s.bg?{hex:hx(s.bg.hex),hex2:hx(s.bg.hex2),mode:['solid','grad','tone'].includes(s.bg.mode)?s.bg.mode:'solid'}:null}}
