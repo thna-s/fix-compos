@@ -6,7 +6,7 @@
 <meta name="claude:search" content="A two-pane layout correction tool for ad artwork. The left pane marks product, logo, headline, sub headline, details and CTA with coloured boxes; the right pane moves, resizes, crops or removes those pieces. Downloads a before and an after image and writes a matching prompt with coordinates. Holds many artworks in one page as collapsible rows, one open at a time. All jobs can be saved to one ZIP and reopened on another computer. Interface in Thai, like a simple markup or annotation editor.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112..125,600..800&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1b1b1a);--stage:light-dark(#dededa,#101010);--ink:light-dark(#161615,#f1f1ee);--soft:light-dark(#5c5c58,#adada7);--line:light-dark(#cfcfca,#3d3d3a);--hover:light-dark(#f0f0ed,#2a2a28)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -45,7 +45,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
 @media(max-width:860px){#board{display:block}.pane{display:block}.pane+.pane{border-left:0}.foot{min-height:0}.pane>.stage{padding:14px;min-height:300px}}
 </style>
 <header class="row">
-  <h1>Fix Compos</h1><span class="soft">v2.4</span><span class="sp"></span><span class="soft" id="count"></span><button id="openzip">เปิดไฟล์งาน</button><button class="ok" id="savezip" disabled>Export all edits</button><input type="file" id="zipfile" accept=".zip" hidden>
+  <h1><i class="reg" aria-hidden="true"></i>Fix Compos</h1><span class="soft">v2.5</span><span class="sp"></span><span class="soft" id="count"></span><button id="openzip">เปิดไฟล์งาน</button><button class="ok" id="savezip" disabled>Export all edits</button><input type="file" id="zipfile" accept=".zip" hidden>
   <input type="file" id="file" accept="image/*,.zip" multiple hidden><input type="file" id="bgfile" accept="image/*" hidden>
 </header>
 <main>
@@ -75,7 +75,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
 </div>
 <div id="board">
   <section class="pane" aria-label="ก่อนแก้">
-    <div class="head"><button id="change" disabled>เปลี่ยนรูป</button><h2>1. Marking Element</h2><p class="soft">เลือกสี แล้วคลุมเฉพาะจุดที่ต้องแก้ ส่วนที่ไม่คลุมจะคงไว้เหมือนเดิม</p></div>
+    <div class="head"><button id="change" disabled>เปลี่ยนรูป</button><h2><span class="no">1</span>Marking Element</h2><p class="soft">เลือกสี แล้วคลุมเฉพาะจุดที่ต้องแก้ ส่วนที่ไม่คลุมจะคงไว้เหมือนเดิม</p></div>
     <div class="tools row" id="palette"></div>
     <div class="stage" id="stageL">
       <div id="drop">
@@ -86,7 +86,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
         <button id="sample">ลองกับภาพตัวอย่าง</button>
         <span id="msg" role="alert"></span>
       </div>
-      <canvas id="cL" tabindex="0" aria-label="รูปก่อนแก้ ลากเพื่อวาดกล่องสี" hidden></canvas>
+      <span class="mat"><canvas id="cL" tabindex="0" aria-label="รูปก่อนแก้ ลากเพื่อวาดกล่องสี" hidden></canvas></span>
     </div>
     <div class="foot">
       <div class="row"><button class="go" id="send" disabled>ส่งไปแก้ไขฝั่งขวา</button><button id="delL" hidden>ลบกล่องนี้</button></div>
@@ -94,7 +94,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
     </div>
   </section>
   <section class="pane" aria-label="หลังแก้">
-    <div><h2>2. Re-Composition</h2><p class="soft">คลิกกล่องเพื่อย้าย ลากมุมเพื่อย่อหรือขยาย กดแม่กุญแจหลังป้ายสีเพื่อล็อค</p></div>
+    <div><h2><span class="no">2</span>Re-Composition</h2><p class="soft">คลิกกล่องเพื่อย้าย ลากมุมเพื่อย่อหรือขยาย กดแม่กุญแจหลังป้ายสีเพื่อล็อค</p></div>
     <div class="tools row">
       <button id="lines" aria-pressed="true" disabled>แสดงกรอบสี</button>
       <button id="grid" aria-pressed="true" disabled>เส้น Grid 50px</button>
@@ -103,7 +103,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
     </div>
     <div class="stage" id="stageR">
       <p id="wait">เมื่อคลุมกล่องสีฝั่งซ้ายแล้ว กด “ส่งไปแก้ไขฝั่งขวา” รูปจะมาแสดงตรงนี้</p>
-      <canvas id="cR" tabindex="0" aria-label="รูปหลังแก้ ลากกล่องเพื่อย้ายตำแหน่ง" hidden></canvas>
+      <span class="mat"><canvas id="cR" tabindex="0" aria-label="รูปหลังแก้ ลากกล่องเพื่อย้ายตำแหน่ง" hidden></canvas></span>
     </div>
     <div class="foot">
       <p id="info" class="soft">ยังไม่ได้เลือกกล่อง</p>
@@ -132,7 +132,7 @@ dialog{border:1px solid var(--line);border-radius:8px;background:var(--bg);color
 </style>
 <section id="out" aria-label="ส่งให้ Claude">
   <div>
-    <h2>3. Prompt</h2>
+    <h2><span class="no">3</span>Prompt</h2>
     <ol><li>ดาวน์โหลดทั้งสองรูป หรือกด Save Edit ด้านบนเพื่อเก็บทุกไฟล์ในครั้งเดียว</li><li>กลับไปแชทเดิมที่สร้างงานนี้ แล้วแนบรูปก่อนแก้ ตามด้วยรูปหลังแก้</li><li>กดคัดลอกพรอมพ์ไปวาง แล้วส่ง</li></ol>
     <div id="dl"><button class="go" id="dB" disabled>ดาวน์โหลดรูปก่อนแก้</button><button class="go" id="dA" disabled>ดาวน์โหลดรูปหลังแก้</button></div>
     <p id="bgnote" style="margin-top:10px" hidden></p>
@@ -145,6 +145,53 @@ dialog{border:1px solid var(--line);border-radius:8px;background:var(--bg);color
 </section>
 </div></div>
 </main>
+<style>
+/* ---- v2.5 look: prepress proof table ---- */
+:root{--bg:light-dark(#fbfbfa,#16181c);--ink:light-dark(#1c1f24,#eef0f3);--soft:light-dark(#5d636c,#a3a9b2);--line:light-dark(#d9dce0,#30343b);--hover:light-dark(#f0f2f4,#1f2227);--cyan:#0093d0;--mat:#2a2e35;--matline:#363b43;--ok:light-dark(#d4f0dc,#1f3d29);--okline:light-dark(#8fcfa3,#3f7a52);--okink:light-dark(#0f3d1f,#d6f5df)}
+body{font-size:16px;-webkit-font-smoothing:antialiased}
+h1,h2{font-family:Archivo,"IBM Plex Sans Thai",sans-serif;font-stretch:118%;letter-spacing:-.01em}
+h1{font-size:21px;font-weight:800;display:flex;align-items:center;gap:10px}
+h2{font-size:18px;font-weight:700;line-height:1.25;display:flex;align-items:baseline;gap:8px}
+h2 .no{color:var(--cyan);font-weight:800}
+.reg{width:18px;height:18px;border:2px solid var(--cyan);border-radius:50%;position:relative;flex:none}
+.reg::before,.reg::after{content:"";position:absolute;background:var(--cyan)}.reg::before{left:50%;top:-5px;bottom:-5px;width:2px;margin-left:-1px}.reg::after{top:50%;left:-5px;right:-5px;height:2px;margin-top:-1px}
+header{padding:10px 20px;background:var(--bg)}
+header .soft{font-variant-numeric:tabular-nums}
+button,select{border-radius:4px;font-size:15px;transition:background-color .12s,border-color .12s}
+button:hover:enabled{background:var(--hover);border-color:light-dark(#b9bec5,#454a52)}
+button[aria-pressed=true],button[aria-pressed=true]:hover{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.go{background:var(--ink);color:var(--bg);border-color:var(--ink)}button.go:hover:enabled{background:var(--ink);opacity:.85}
+button.ok,button.ok:hover:enabled{background:var(--ok);border-color:var(--okline);color:var(--okink)}button.ok:hover:enabled{filter:brightness(.96)}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.job{border-bottom-color:var(--line)}
+.job.open>.bar{background:var(--bg);box-shadow:inset 3px 0 0 var(--cyan)}
+.ttl img,.ttl i{border-radius:2px;outline:1px solid var(--line)}
+.ttl b{font-size:15px}
+#meta{background:var(--hover)}
+#meta input,#bgurl{border-radius:4px}
+#meta input:focus,#bgurl:focus{border-color:var(--cyan);outline:none;box-shadow:0 0 0 3px light-dark(#0093d026,#0093d040)}
+.pane>div{padding:14px 20px}
+.sw{gap:7px}.sw i{width:14px;height:14px;border-radius:50%}
+.pane>.stage{background-color:var(--mat);background-image:linear-gradient(var(--matline) 1px,transparent 1px),linear-gradient(90deg,var(--matline) 1px,transparent 1px);background-size:20px 20px;background-position:-1px -1px;color:#c9ced6;padding:32px}
+.mat{position:relative;display:block;padding:0}
+.mat:has(canvas[hidden]){display:none}
+.mat::before,.mat::after{content:"";position:absolute;inset:-14px;pointer-events:none;--c:#e8ebef;
+ background:linear-gradient(var(--c),var(--c)) 0 13px/9px 1px,linear-gradient(var(--c),var(--c)) 13px 0/1px 9px,
+  linear-gradient(var(--c),var(--c)) 100% 13px/9px 1px,linear-gradient(var(--c),var(--c)) calc(100% - 13px) 0/1px 9px;background-repeat:no-repeat}
+.mat::after{transform:scaleY(-1)}
+canvas{box-shadow:0 0 0 1px #0006}
+#drop{border:1px dashed #6b727c;border-radius:2px;background:#ffffff08;color:#eef0f3}
+#drop .soft{color:#a3a9b2}#drop.over{background:#0093d01f;border-color:var(--cyan)}
+#drop button{background:transparent;color:#eef0f3;border-color:#5a616b}#drop button:hover:enabled{background:#ffffff14}
+#drop button.go{background:#eef0f3;color:#1c1f24;border-color:#eef0f3}
+#wait{color:#a3a9b2}
+#msg{color:#ff9a8f}
+#info{color:var(--ink);font-weight:500;font-size:15px}
+#out{border-top:3px solid var(--ink);margin-top:-1px}
+pre{border-radius:2px;border-left:3px solid var(--cyan);font-size:15px}
+dialog{border-radius:4px}
+@media(max-width:860px){.pane>.stage{padding:22px 16px}}
+</style>
 <dialog id="busy"><p id="busyt" role="status"></p></dialog>
 <dialog id="dlg"><p>บัญชีนี้ดาวน์โหลดตรงไม่ได้ คลิกขวาที่รูป แล้วเลือก “บันทึกรูปภาพ”</p><img id="dimg" alt="รูปสำหรับบันทึก"><button id="dclose">ปิด</button></dialog>
 <script>
