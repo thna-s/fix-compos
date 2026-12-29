@@ -45,7 +45,7 @@ canvas{display:block;touch-action:none;box-shadow:0 2px 14px #0003}
 @media(max-width:860px){#board{display:block}.pane{display:block}.pane+.pane{border-left:0}.foot{min-height:0}.pane>.stage{padding:14px;min-height:300px}}
 </style>
 <header class="row">
-  <h1><i class="reg" aria-hidden="true"></i>Fix Compos</h1><span class="soft">v3.0</span><nav id="tabs" aria-label="เครื่องมือ"><button data-tab="fc" aria-pressed="true">Fix Compos</button><button data-tab="rt" aria-pressed="false">Retouch</button></nav><span class="sp"></span><span id="fcTools" class="row"><span class="soft" id="count"></span><button id="openzip">เปิดไฟล์งาน</button><button class="ok" id="savezip" disabled>Export all edits</button></span><span id="rtTools"><button class="ok" id="rtExport">Export all edits</button></span><input type="file" id="zipfile" accept=".zip" hidden>
+  <h1><i class="reg" aria-hidden="true"></i>Fix Compos</h1><span class="soft">v3.1</span><nav id="tabs" aria-label="เครื่องมือ"><button data-tab="fc" aria-pressed="true">Fix Compos</button><button data-tab="rt" aria-pressed="false">Retouch</button></nav><span class="sp"></span><span id="fcTools" class="row"><span class="soft" id="count"></span><button id="openzip">เปิดไฟล์งาน</button><button class="ok" id="savezip" disabled>Export all edits</button></span><span id="rtTools"><button class="ok" id="rtExport">Export all edits</button></span><input type="file" id="zipfile" accept=".zip" hidden>
   <input type="file" id="file" accept="image/*,.zip" multiple hidden><input type="file" id="bgfile" accept="image/*" hidden>
 </header>
 <main id="fc">
@@ -706,7 +706,7 @@ body[data-tab=rt] #fc,body[data-tab=rt] #fcTools{display:none}body:not([data-tab
 {
 const $=id=>document.getElementById(id),cp=o=>JSON.parse(JSON.stringify(o)),on=()=>document.body.dataset.tab==='rt';
 const TL={
- skin:{n:'Retouch skin tone',s:'ผิว',c:'#ff9f1c',brush:1},
+ skin:{n:'Retouch skin tone',s:'ผิว',c:'#ff9f1c'},
  warp:{n:'Puppet warp',s:'ขยับท่า',c:'#e63946'},
  lock:{n:'หมุดล็อค',s:'หมุดล็อค',c:'#495057',hide:1},
  move:{n:'Transform Object',s:'ย้าย/ย่อขยาย',c:'#2a9d8f'},
@@ -715,8 +715,8 @@ const TL={
  hand:{n:'แก้มือและนิ้ว',s:'มือและนิ้ว',c:'#9b5de5',brush:1},
  spot:{n:'ลบจุด / แก้ฉลาก',s:'ลบจุด / ฉลาก',c:'#00a6d6',brush:1}};
 const SKIN=['สิวและจุดด่าง','สีผิวไม่สม่ำเสมอ','หน้ามัน','ใต้ตาคล้ำ','ริ้วรอย','ขนหรือผมชี้'],LV=['เบา','ธรรมชาติ','เนียนมาก'];
-const HAND=['นิ้วเกิน','นิ้วขาด','นิ้วติดกัน','มือบิดผิดรูป','เล็บผิดรูป'],PART=['ศีรษะ','แขน','มือ','ลำตัว','ขา','อื่นๆ'];
-let bgD={hex:'#ffffff',hex2:'#e6e9ee',mode:'solid'},jobs=[],cur=null,nid=1,tool='skin',erase=false,fresh=true,sel=0,drag=null,pick=null,saved=[];
+const HAND=['นิ้วเกิน','นิ้วขาด','นิ้วติดกัน','มือบิดผิดรูป','เล็บผิดรูป'],PART=['แขน','ขา','ลำตัว','ศีรษะ','อื่นๆ'],JN={'แขน':['หัวไหล่','ข้อศอก','ข้อมือ'],'ขา':['สะโพก','หัวเข่า','ข้อเท้า'],'ลำตัว':['เอว','อก','คอ'],'ศีรษะ':['ฐานคอ','คาง','กลางศีรษะ']},jn=(m,i)=>(JN[m.o.part]||['จุดที่ 1','จุดที่ 2','จุดที่ 3'])[i];
+let building=null,bgD={hex:'#ffffff',hex2:'#e6e9ee',mode:'solid'},jobs=[],cur=null,nid=1,tool='warp',erase=false,fresh=true,sel=0,drag=null,pick=null,saved=[];
 const cvs=$('rtC');
 /* ---------- helpers ---------- */
 const mk=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c};
@@ -724,7 +724,10 @@ const clean=n=>(n||'aw').replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{M}\p{N} ._-]/
 const uniq=(n,me)=>{let k=n,i=2;while(jobs.some(j=>j!==me&&j.fname.toLowerCase()===k.toLowerCase()))k=n+'-'+i++;return k};
 const S=()=>cur.st,W=()=>cur.img.width,H=()=>cur.img.height;
 const item=()=>S().m.find(m=>m.id===sel);
-const num=m=>S().m.filter(q=>!TL[q.t].hide||q.t==='lock').indexOf(m)+1;
+const num=m=>S().m.indexOf(m)+1;
+const ang=(a,b,c)=>{let d=Math.abs(Math.atan2(a.y-b.y,a.x-b.x)-Math.atan2(c.y-b.y,c.x-b.x))*180/Math.PI;return Math.round(d>180?360-d:d)};
+const rot=(p,c,t)=>({x:c.x+(p.x-c.x)*Math.cos(t)-(p.y-c.y)*Math.sin(t),y:c.y+(p.x-c.x)*Math.sin(t)+(p.y-c.y)*Math.cos(t)});
+const xy=p=>`x ${Math.round(p.x)}, y ${Math.round(p.y)}`;
 async function decode(b){const u=URL.createObjectURL(b),i=new Image();i.src=u;try{await i.decode();if(!i.naturalWidth)throw 0;const s=Math.min(1,4096/Math.max(i.naturalWidth,i.naturalHeight)),c=mk(i.naturalWidth*s,i.naturalHeight*s),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);return c}catch{return null}finally{URL.revokeObjectURL(u)}}
 /* ---------- history ---------- */
 const snap=()=>JSON.stringify(S());
@@ -735,9 +738,9 @@ function travel(a,b){if(!cur||!a.length||drag)return;b.push(snap());cur.st=JSON.
 const at=e=>{const r=cvs.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W(),y:(e.clientY-r.top)/r.height*H()}};
 const lim=p=>({x:Math.max(0,Math.min(W(),p.x)),y:Math.max(0,Math.min(H(),p.y))});
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-function anchor(m){if(m.t==='move')return{x:m.d.x,y:m.d.y};if(m.t==='warp')return m.a;if(m.t==='lock')return m.p;const p=m.k?.[0]?.p?.[0];return p||{x:0,y:0}}
+function anchor(m){if(m.t==='move')return{x:m.d.x,y:m.d.y};if(m.t==='warp')return m.j[0];if(m.t==='lock')return m.p;const p=m.k?.[0]?.p?.[0];return p||{x:0,y:0}}
 function bbox(m){if(m.t==='move'){const r=[m.s,m.d];const x0=Math.min(...r.map(q=>q.x)),y0=Math.min(...r.map(q=>q.y));return{x:x0,y:y0,w:Math.max(...r.map(q=>q.x+q.w))-x0,h:Math.max(...r.map(q=>q.y+q.h))-y0}}
- if(m.t==='warp')return{x:Math.min(m.a.x,m.b.x),y:Math.min(m.a.y,m.b.y),w:Math.abs(m.a.x-m.b.x),h:Math.abs(m.a.y-m.b.y)};if(m.t==='lock')return{x:m.p.x,y:m.p.y,w:0,h:0};
+ if(m.t==='warp'){const P=[...m.j,...m.n],x0=Math.min(...P.map(q=>q.x)),y0=Math.min(...P.map(q=>q.y));return{x:x0,y:y0,w:Math.max(...P.map(q=>q.x))-x0,h:Math.max(...P.map(q=>q.y))-y0}}if(m.t==='lock')return{x:m.p.x,y:m.p.y,w:0,h:0};
  const P=m.k.filter(s=>!s.e).flatMap(s=>s.p.map(p=>({x:p.x,y:p.y,r:s.r})));if(!P.length)return null;const x0=Math.min(...P.map(p=>p.x-p.r)),y0=Math.min(...P.map(p=>p.y-p.r));return{x:x0,y:y0,w:Math.max(...P.map(p=>p.x+p.r))-x0,h:Math.max(...P.map(p=>p.y+p.r))-y0}}
 const where=b=>{if(!b)return'';const cx=(b.x+b.w/2)/W(),cy=(b.y+b.h/2)/H();return[['บน','กลาง','ล่าง'][Math.min(2,Math.floor(cy*3))],['ซ้าย','กลาง','ขวา'][Math.min(2,Math.floor(cx*3))]].join('').replace('กลางกลาง','กลางภาพ')};
 const dirName=(dx,dy)=>{const a=Math.atan2(-dy,dx)*180/Math.PI,d=['ขวา','ขวาบน','ขึ้น','ซ้ายบน','ซ้าย','ซ้ายล่าง','ลง','ขวาล่าง'];return d[((Math.round(a/45)%8)+8)%8]};
@@ -749,62 +752,74 @@ function brushLayer(m,k,col,alpha,w,h){const c=mk(w,h),x=c.getContext('2d');x.se
 function badge(x,p,n,col,u){const r=11*u;x.save();x.fillStyle=col;x.beginPath();x.arc(p.x,p.y,r,0,7);x.fill();x.lineWidth=1.5*u;x.strokeStyle='#fff';x.stroke();x.fillStyle='#fff';x.font=`700 ${12*u}px "IBM Plex Sans Thai",sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(n,p.x,p.y+u*.5);x.restore()}
 function arrow(x,a,b,col,u){const ang=Math.atan2(b.y-a.y,b.x-a.x),h=14*u;x.save();x.strokeStyle=x.fillStyle=col;x.lineWidth=3*u;x.lineCap='round';x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x-Math.cos(ang)*h*.6,b.y-Math.sin(ang)*h*.6);x.stroke();
  x.beginPath();x.moveTo(b.x,b.y);x.lineTo(b.x-h*Math.cos(ang-.45),b.y-h*Math.sin(ang-.45));x.lineTo(b.x-h*Math.cos(ang+.45),b.y-h*Math.sin(ang+.45));x.fill();x.restore()}
+function chain(x,m,u,on){const c=TL.warp.c,line=(P,w,dash)=>{x.save();x.strokeStyle=c;x.lineWidth=w;x.lineCap=x.lineJoin='round';x.setLineDash(dash);x.beginPath();P.forEach((p,i)=>i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y));x.stroke();x.restore()};
+ const moved=m.n.some((p,i)=>dist(p,m.j[i])>2);if(moved){line(m.j,2*u,[6*u,5*u]);m.j.forEach(p=>{x.save();x.strokeStyle=c;x.lineWidth=1.5*u;x.setLineDash([3*u,3*u]);x.beginPath();x.arc(p.x,p.y,5*u,0,7);x.stroke();x.restore()})}
+ x.save();x.strokeStyle='#fff';x.lineWidth=7*u;x.lineCap=x.lineJoin='round';x.beginPath();m.n.forEach((p,i)=>i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y));x.stroke();x.restore();line(m.n,4*u,[]);
+ m.n.forEach((p,i)=>{x.save();x.beginPath();x.arc(p.x,p.y,(i?8:9)*u,0,7);x.fillStyle=i?'#fff':c;x.fill();x.lineWidth=2.5*u;x.strokeStyle=i?c:'#fff';x.stroke();if(!i){x.fillStyle='#fff';x.fillRect(p.x-3.5*u,p.y-1.5*u,7*u,5*u);x.strokeStyle='#fff';x.lineWidth=1.4*u;x.beginPath();x.arc(p.x,p.y-1.5*u,2.3*u,Math.PI,0);x.stroke()}
+  else{x.fillStyle=c;x.font=`700 ${10*u}px "IBM Plex Sans Thai",sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(String.fromCharCode(64+i+1),p.x,p.y+.5*u)}x.restore()});
+ if(on&&m.j.length<3){x.save();x.fillStyle=c;x.font=`600 ${12*u}px "IBM Plex Sans Thai",sans-serif`;x.fillText(`คลิกจุดที่ ${m.j.length+1}`,m.n.at(-1).x+14*u,m.n.at(-1).y+4*u);x.restore()}}
 function placed(x,m){const d=m.d,c={x:d.x+d.w/2,y:d.y+d.h/2};x.save();x.translate(c.x,c.y);x.rotate((m.rot||0)*Math.PI/180);x.scale(m.flip?-1:1,1);x.drawImage(cur.img,m.s.x,m.s.y,m.s.w,m.s.h,-d.w/2,-d.h/2,d.w,d.h);x.restore()}
 function rotRect(x,m,u,col,dash){const d=m.d;x.save();x.translate(d.x+d.w/2,d.y+d.h/2);x.rotate((m.rot||0)*Math.PI/180);x.setLineDash(dash?[]:[]);x.strokeStyle=col;x.lineWidth=2*u;x.strokeRect(-d.w/2,-d.h/2,d.w,d.h);x.restore()}
 function paint(x,k,u,ui){const st=S();x.setTransform(k,0,0,k,0,0);x.drawImage(cur.img,0,0);
  for(const m of st.m)if(m.t==='move')placed(x,m);
  for(const m of st.m){const t=TL[m.t],on=ui&&m.id===sel;
   if(t.brush){x.setTransform(1,0,0,1,0,0);x.drawImage(brushLayer(m,k,t.c,m.t==='protect'?.55:on?.5:.38,x.canvas.width,x.canvas.height),0,0);x.setTransform(k,0,0,k,0,0)}
-  else if(m.t==='warp'){x.save();x.strokeStyle=t.c;x.lineWidth=2.5*u;x.beginPath();x.arc(m.a.x,m.a.y,7*u,0,7);x.stroke();x.restore();arrow(x,m.a,m.b,t.c,u)}
+  else if(m.t==='warp')chain(x,m,u,on&&ui)
   else if(m.t==='lock'){x.save();x.fillStyle=t.c;x.strokeStyle='#fff';x.lineWidth=2*u;x.beginPath();x.arc(m.p.x,m.p.y,9*u,0,7);x.fill();x.stroke();x.fillStyle='#fff';x.fillRect(m.p.x-4*u,m.p.y-2*u,8*u,6*u);x.strokeStyle='#fff';x.lineWidth=1.6*u;x.beginPath();x.arc(m.p.x,m.p.y-2*u,2.6*u,Math.PI,0);x.stroke();x.restore()}
   else if(m.t==='move'){x.save();x.setLineDash([7*u,5*u]);x.strokeStyle=t.c;x.lineWidth=2*u;x.strokeRect(m.s.x,m.s.y,m.s.w,m.s.h);x.restore();rotRect(x,m,on?1.5*u:u,t.c);
    const a={x:m.s.x+m.s.w/2,y:m.s.y+m.s.h/2},b={x:m.d.x+m.d.w/2,y:m.d.y+m.d.h/2};if(dist(a,b)>30*u)arrow(x,a,b,t.c,u*.8);
    if(on&&ui){x.save();x.fillStyle='#fff';x.strokeStyle=t.c;x.lineWidth=1.5*u;for(const q of corners(m.d)){x.fillRect(q.x-5*u,q.y-5*u,10*u,10*u);x.strokeRect(q.x-5*u,q.y-5*u,10*u,10*u)}x.restore()}}}
  if(st.bg){const b=st.bg,s=34*u,pad=12*u;x.save();x.fillStyle='#fff';x.strokeStyle='#1c1f24';x.lineWidth=u;x.font=`600 ${13*u}px "IBM Plex Sans Thai",sans-serif`;const lab=`พื้นหลัง → ${b.hex}${b.mode==='grad'?' → '+b.hex2:''}`,w=x.measureText(lab).width+s+pad*3;
   x.fillRect(pad,H()-s-pad*3,w,s+pad*2);x.strokeRect(pad,H()-s-pad*3,w,s+pad*2);x.fillStyle=b.hex;x.fillRect(pad*2,H()-s-pad*2,s,s);x.strokeRect(pad*2,H()-s-pad*2,s,s);x.fillStyle='#1c1f24';x.textBaseline='middle';x.fillText(lab,pad*3+s,H()-s/2-pad*2);x.restore()}
- for(const m of st.m){const n=num(m);if(n>0)badge(x,m.t==='lock'?{x:m.p.x+14*u,y:m.p.y-14*u}:m.t==='move'?{x:m.d.x,y:m.d.y}:anchor(m),n,TL[m.t].c,u)}
+ for(const m of st.m){const n=num(m);if(n>0)badge(x,bpos(m,u),n,TL[m.t].c,u)}
  if(ui&&drag?.k==='box'&&drag.r){x.save();x.setLineDash([6*u,4*u]);x.strokeStyle=TL.move.c;x.lineWidth=2*u;x.strokeRect(drag.r.x,drag.r.y,drag.r.w,drag.r.h);x.restore()}
- if(ui&&drag?.k==='arrow'&&drag.b&&dist(drag.a,drag.b)>4*u)arrow(x,drag.a,drag.b,TL.warp.c,u);
- if(ui&&hover&&TL[tool].brush){x.save();x.strokeStyle=erase?'#fff':TL[tool].c;x.setLineDash([4*u,3*u]);x.lineWidth=1.5*u;x.beginPath();x.arc(hover.x,hover.y,size(),0,7);x.stroke();x.restore()}}
+  if(ui&&hover&&TL[tool].brush){x.save();x.strokeStyle=erase?'#fff':TL[tool].c;x.setLineDash([4*u,3*u]);x.lineWidth=1.5*u;x.beginPath();x.arc(hover.x,hover.y,size(),0,7);x.stroke();x.restore()}}
+const bpos=(m,u)=>m.t==='lock'?{x:m.p.x+14*u,y:m.p.y-14*u}:m.t==='move'?{x:m.d.x,y:m.d.y}:m.t==='warp'?{x:m.n[0].x-20*u,y:m.n[0].y-20*u}:anchor(m);
 const corners=d=>[{x:d.x,y:d.y,h:'nw'},{x:d.x+d.w,y:d.y,h:'ne'},{x:d.x+d.w,y:d.y+d.h,h:'se'},{x:d.x,y:d.y+d.h,h:'sw'}];
 const size=()=>+$('rtSize').value/1000*Math.max(W(),H());
 let hover=null,raf=0;
 function draw(){if(raf||!on())return;raf=requestAnimationFrame(()=>{raf=0;if(!cur?.img)return;const st=$('rtStage'),aw=st.clientWidth-(st.clientWidth<600?40:64),ah=Math.max(380,innerHeight-300),k=Math.min(aw/W(),ah/H(),1.5),d=Math.min(2,devicePixelRatio||1);if(!(k>0))return;
  const cw=Math.round(W()*k*d),ch=Math.round(H()*k*d);if(cvs.width!==cw||cvs.height!==ch){cvs.width=cw;cvs.height=ch;cvs.style.width=W()*k+'px';cvs.style.height=H()*k+'px'}cvs.k=k;paint(cvs.getContext('2d'),cw/W(),1/k,true)})}
 /* ---------- pointer ---------- */
-const badgeAt=p=>{const u=1/cvs.k;return S().m.slice().reverse().find(m=>{const n=num(m);if(n<1)return false;const q=m.t==='lock'?{x:m.p.x+14*u,y:m.p.y-14*u}:m.t==='move'?{x:m.d.x,y:m.d.y}:anchor(m);return dist(p,q)<13*u})};
+const badgeAt=p=>{const u=1/cvs.k;return S().m.slice().reverse().find(m=>{const n=num(m);if(n<1)return false;const q=bpos(m,u);return dist(p,q)<13*u})};
 cvs.onpointerdown=e=>{if(e.button||!cur)return;const p=at(e),tol=(e.pointerType==='mouse'?8:18)/cvs.k,b=snap();cvs.setPointerCapture(e.pointerId);
  if(pick){const px=cvs.getContext('2d').getImageData(Math.round(p.x*cvs.width/W()),Math.round(p.y*cvs.height/H()),1,1).data,hex='#'+[px[0],px[1],px[2]].map(v=>v.toString(16).padStart(2,'0')).join('');const f=pick;pick=null;act(()=>f(hex));return}
- const bd=badgeAt(p);if(bd){sel=bd.id;fresh=false;tool=bd.t==='lock'?'warp':bd.t;ui();drag={k:'none',b};return}
+ const bd=badgeAt(p);if(bd){sel=bd.id;fresh=false;tool=bd.t==='lock'?'warp':bd.t;if(bd.t==='warp')building=null;ui();drag={k:'none',b};return}
  const m=item();
  if(tool==='move'){if(m?.t==='move'){const h=corners(m.d).find(q=>dist(q,p)<tol*1.5);if(h){drag={k:'scale',h:h.h,o:cp(m.d),m,b,p};return}if(p.x>m.d.x&&p.x<m.d.x+m.d.w&&p.y>m.d.y&&p.y<m.d.y+m.d.h){drag={k:'drag',o:cp(m.d),m,b,p};return}}
   const hit=S().m.slice().reverse().find(q=>q.t==='move'&&p.x>q.d.x&&p.x<q.d.x+q.d.w&&p.y>q.d.y&&p.y<q.d.y+q.d.h);if(hit){sel=hit.id;drag={k:'drag',o:cp(hit.d),m:hit,b,p};ui();return}
   drag={k:'box',a:lim(p),b};return}
- if(tool==='warp'){const end=S().m.find(q=>q.t==='warp'&&dist(q.b,p)<tol*1.4);if(end){sel=end.id;drag={k:'end',m:end,b};ui();return}drag={k:'arrow',a:lim(p),b:null,s:b};return}
+ if(tool==='warp'){const bm=S().m.find(q=>q.id===building);if(bm){const q=lim(p);bm.j.push(q);bm.n.push({...q});if(bm.j.length>=3)building=null;commit(b);return}
+  for(const q of S().m.slice().reverse())if(q.t==='warp'&&q.j.length===q.n.length){const i=q.n.findIndex((pt,k)=>k>0&&dist(pt,p)<tol*1.6);if(i>0){sel=q.id;fresh=false;drag={k:'joint',m:q,i,b};ui();return}if(dist(q.n[0],p)<tol*1.6){sel=q.id;fresh=false;ui();drag={k:'none',b};return}}
+  const m={id:S().n++,t:'warp',j:[lim(p)],n:[lim(p)],o:defaults('warp')};S().m.push(m);sel=m.id;building=m.id;fresh=false;commit(b);return}
  if(tool==='bg'){return}
  if(TL[tool].brush){let t=m&&m.t===tool&&!fresh?m:null;if(!t){if(erase)return;t={id:S().n++,t:tool,k:[],o:defaults(tool)};S().m.push(t);sel=t.id;fresh=false}
   const s={r:size(),e:erase,p:[lim(p)]};t.k.push(s);drag={k:'paint',s,b};draw()}};
 cvs.onpointermove=e=>{if(!cur)return;const p=at(e);hover=p;if(!drag){const u=1/cvs.k;cvs.style.cursor=badgeAt(p)?'pointer':TL[tool].brush?'none':tool==='bg'?'default':'crosshair';draw();return}
  const d=drag;if(d.k==='paint'){const l=d.s.p.at(-1),q=lim(p);if(dist(l,q)>d.s.r*.15)d.s.p.push(q)}
  else if(d.k==='box'){const q=lim(p);d.r={x:Math.min(d.a.x,q.x),y:Math.min(d.a.y,q.y),w:Math.abs(d.a.x-q.x),h:Math.abs(d.a.y-q.y)}}
- else if(d.k==='arrow')d.b=lim(p);else if(d.k==='end')d.m.b=lim(p);
+ else if(d.k==='joint'){const m=d.m,i=d.i,pv=m.n[i-1],q=lim(p),t=Math.atan2(q.y-pv.y,q.x-pv.x)-Math.atan2(m.n[i].y-pv.y,m.n[i].x-pv.x);for(let k=i;k<m.n.length;k++)m.n[k]=rot(m.n[k],pv,t)}
  else if(d.k==='drag'){d.m.d={...d.o,x:d.o.x+p.x-d.p.x,y:d.o.y+p.y-d.p.y}}
  else if(d.k==='scale'){const o=d.o,ax=d.h.includes('w')?o.x+o.w:o.x,ay=d.h.includes('n')?o.y+o.h:o.y,f=Math.max(.05,Math.max(Math.abs(p.x-ax)/o.w,Math.abs(p.y-ay)/o.h)),w=o.w*f,h=o.h*f;d.m.d={x:d.h.includes('w')?ax-w:ax,y:d.h.includes('n')?ay-h:ay,w,h}}
  draw()};
 cvs.onpointerleave=()=>{hover=null;draw()};
 cvs.onpointerup=()=>{const d=drag;drag=null;if(!d)return;const u=1/cvs.k;
  if(d.k==='box'&&d.r&&d.r.w>8*u&&d.r.h>8*u){const m={id:S().n++,t:'move',s:cp(d.r),d:cp(d.r),rot:0,flip:false,o:defaults('move')};S().m.push(m);sel=m.id}
- if(d.k==='arrow'){if(d.b&&dist(d.a,d.b)>10*u){const m={id:S().n++,t:'warp',a:d.a,b:d.b,o:defaults('warp')};S().m.push(m);sel=m.id}else{const m={id:S().n++,t:'lock',p:d.a,o:{}};S().m.push(m);sel=m.id}}
  commit(d.b)};
 cvs.onpointercancel=()=>{if(drag){cur.st=JSON.parse(drag.b);drag=null;ui()}};
 function defaults(t){return{skin:{p:['สิวและจุดด่าง'],lv:'ธรรมชาติ',note:''},hand:{p:[],note:''},spot:{mode:'remove',text:'',note:''},protect:{note:''},warp:{part:'แขน',note:''},move:{fill:true,note:''}}[t]||{note:''}}
 /* ---------- side panel ---------- */
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-function label(m){const o=m.o||{};if(m.t==='skin')return`ผิว: ${o.p.join(', ')||'ยังไม่เลือกปัญหา'} (${o.lv})`;if(m.t==='hand')return`มือ: ${o.p.join(', ')||'ยังไม่เลือกปัญหา'}`;if(m.t==='spot')return o.mode==='label'?`แก้ฉลาก${o.text?': '+o.text:''}`:'ลบจุด';
- if(m.t==='protect')return'พื้นที่ห้ามแก้';if(m.t==='warp')return`ขยับ${o.part} ไปทาง${dirName(m.b.x-m.a.x,m.b.y-m.a.y)}`;if(m.t==='lock')return'หมุดล็อค ห้ามขยับ';
+function label(m){const o=m.o||{};if(m.t==='hand')return`มือ: ${o.p.join(', ')||'ยังไม่เลือกปัญหา'}`;if(m.t==='spot')return o.mode==='label'?`แก้ฉลาก${o.text?': '+o.text:''}`:'ลบจุด';
+ if(m.t==='protect')return'พื้นที่ห้ามแก้';if(m.t==='warp')return m.n.length<2?`ขยับ${o.part}: คลิกจุดถัดไป`:`ขยับ${o.part}: ${m.n.map((p,i)=>jn(m,i)).join(' → ')}${m.n.some((p,i)=>dist(p,m.j[i])>2)?'':' (ยังไม่ได้ลากจุด)'}`;if(m.t==='lock')return'หมุดล็อค ห้ามขยับ';
  if(m.t==='move'){const f=m.d.w/m.s.w;return`${o.note||'วัตถุ'}: ${Math.abs(f-1)>.02?(f>1?'ขยาย ':'ย่อ ')+f.toFixed(2)+' เท่า':'ย้ายตำแหน่ง'}${m.rot?' หมุน '+m.rot+'°':''}${m.flip?' พลิก':''}`}return''}
 function chips(key,list,val,multi){return`<div class="chips">${list.map(v=>`<button data-o="${key}" data-v="${esc(v)}" aria-pressed="${multi?val.includes(v):val===v}">${esc(v)}</button>`).join('')}</div>`}
-function opts(){const box=$('rtOpt'),m=item();if(tool==='bg'&&(!m||m.t!=='bg')){const b=S().bg||bgD;
+function opts(){const box=$('rtOpt'),m=item();if(tool==='skin'){const k=S().skin||{lv:null,p:[],tone:null},on2=!!k.lv;box.hidden=false;
+  box.innerHTML=`<h3>Retouch skin tone (ทุกคนในภาพ)</h3><span class="soft">ระดับ</span>${chips('slv',['ไม่รีทัช',...LV],k.lv||'ไม่รีทัช')}${on2?`<span class="soft">เน้นแก้ (ไม่บังคับ)</span>${chips('sp',SKIN,k.p,1)}<div class="row"><span class="swatch" style="background:${k.tone?esc(k.tone):'transparent'}"></span><button id="rtTone">${k.tone?'เปลี่ยนสีผิวอ้างอิง':'ดูดสีผิวอ้างอิง'}</button>${k.tone?'<button id="rtToneX">ไม่ใช้</button>':''}</div>`:''}<span class="soft">รีทัชผิวทุกคนในภาพ ไม่ต้องระบาย</span>`;
+  box.querySelectorAll('[data-o=slv]').forEach(x=>x.onclick=()=>act(()=>{const v=x.dataset.v;S().skin=v==='ไม่รีทัช'?null:{...k,lv:v}}));
+  box.querySelectorAll('[data-o=sp]').forEach(x=>x.onclick=()=>act(()=>{const v=x.dataset.v;S().skin.p=k.p.includes(v)?k.p.filter(q=>q!==v):[...k.p,v]}));
+  if($('rtTone'))$('rtTone').onclick=()=>{pick=hex=>{S().skin.tone=hex};$('rtHint').textContent='คลิกบนรูปตรงผิวที่สวยเพื่อใช้เป็นสีอ้างอิง'};if($('rtToneX'))$('rtToneX').onclick=()=>act(()=>{S().skin.tone=null});return}
+ if(tool==='bg'&&(!m||m.t!=='bg')){const b=S().bg||bgD;
   box.hidden=false;box.innerHTML=`<h3>เปลี่ยนสีพื้นหลัง</h3>${chips('bgmode',['สีพื้น','ไล่สี','เปลี่ยนแค่โทน'],{solid:'สีพื้น',grad:'ไล่สี',tone:'เปลี่ยนแค่โทน'}[b.mode])}
   <div class="row"><input type="color" id="rtHex" value="${esc(b.hex)}" aria-label="สีพื้นหลัง"><input type="text" id="rtHexT" value="${esc(b.hex)}" size="8" aria-label="รหัสสี"><button id="rtPickBg">ดูดสีจากภาพ</button></div>
   ${b.mode==='grad'?`<div class="row"><input type="color" id="rtHex2" value="${esc(b.hex2)}" aria-label="สีที่สอง"><span class="soft">สีที่สอง (ล่าง)</span></div>`:''}
@@ -815,38 +830,38 @@ function opts(){const box=$('rtOpt'),m=item();if(tool==='bg'&&(!m||m.t!=='bg')){
   $('rtPickBg').onclick=()=>{const v=val();pick=hex=>{S().bg={...v,hex}};$('rtHint').textContent='คลิกบนรูปตรงสีที่ต้องการ'};
   $('rtBgSet').onclick=()=>act(()=>{S().bg=val()});if($('rtBgDel'))$('rtBgDel').onclick=()=>act(()=>{S().bg=null});return}
  if(!m){box.hidden=true;return}box.hidden=false;const o=m.o||{},n=num(m);let h=`<h3>ตั้งค่ารายการ ${n}: ${esc(TL[m.t].n)}</h3>`;
- if(m.t==='skin')h+=`<span class="soft">ปัญหา</span>${chips('p',SKIN,o.p,1)}<span class="soft">ระดับ</span>${chips('lv',LV,o.lv)}<div class="row"><span class="swatch" style="background:${o.tone?esc(o.tone):'transparent'}"></span><button id="rtTone">${o.tone?'เปลี่ยนสีผิวอ้างอิง':'ดูดสีผิวอ้างอิง'}</button>${o.tone?'<button id="rtToneX">ไม่ใช้</button>':''}</div>`;
  if(m.t==='hand')h+=`<span class="soft">ปัญหา</span>${chips('p',HAND,o.p,1)}`;
  if(m.t==='spot')h+=`${chips('mode',['ลบออก','แก้ฉลาก / ตัวอักษร'],o.mode==='label'?'แก้ฉลาก / ตัวอักษร':'ลบออก')}${o.mode==='label'?`<input type="text" id="rtText" value="${esc(o.text)}" placeholder="ข้อความที่ถูกต้องบนฉลาก"><span class="soft">แนบรูปสินค้าจริงด้วยปุ่ม "แนบรูปอ้างอิง"</span>`:''}`;
- if(m.t==='warp')h+=`<span class="soft">ส่วนที่ขยับ</span>${chips('part',PART,o.part)}<span class="soft">ลากปลายลูกศรเพื่อปรับ คลิกเฉยๆ บนรูปเพื่อปักหมุดล็อค</span>`;
+ if(m.t==='warp')h+=`<span class="soft">ส่วนที่ขยับ</span>${chips('part',PART,o.part)}<span class="soft">${m.j.length<3&&building===m.id?`คลิกบนรูปเพื่อวาง${jn(m,m.j.length)} หรือกด Enter เพื่อจบที่ ${m.j.length} จุด`:`จุด A (${jn(m,0)}) ล็อคอยู่ที่เดิม ลากจุด B${m.n.length>2?' หรือ C':''} เพื่อจัดท่าใหม่ ความยาวแต่ละท่อนคงเดิม`}</span>${m.n.some((p,i)=>dist(p,m.j[i])>2)?'<div class="row"><button data-wr="1">คืนท่าเดิม</button></div>':''}`;
  if(m.t==='move')h+=`<div class="row"><button data-r="-15">หมุน −15°</button><button data-r="15">หมุน +15°</button><button data-f="1" aria-pressed="${!!m.flip}">พลิกซ้าย-ขวา</button><button data-x="1">คืนค่าเดิม</button></div><label class="row" style="gap:8px"><input type="checkbox" id="rtFill" ${o.fill?'checked':''}> เติมพื้นหลังตรงที่ว่าง</label>`;
  if(m.t!=='lock')h+=`<input type="text" id="rtNote" value="${esc(o.note)}" placeholder="${m.t==='move'?'ชื่อวัตถุ เช่น แก้วกาแฟ':'หมายเหตุสั้นๆ (ไม่บังคับ)'}" maxlength="120">`;
  h+=`<div class="row"><button id="rtItemDel">ลบรายการนี้</button></div>`;box.innerHTML=h;
  box.querySelectorAll('[data-o]').forEach(x=>x.onclick=()=>act(()=>{const k=x.dataset.o,v=x.dataset.v;if(k==='p')o.p=o.p.includes(v)?o.p.filter(q=>q!==v):[...o.p,v];else if(k==='mode')o.mode=v==='ลบออก'?'remove':'label';else o[k]=v}));
  box.querySelectorAll('[data-r]').forEach(x=>x.onclick=()=>act(()=>{m.rot=((m.rot||0)+ +x.dataset.r+540)%360-180}));
- box.querySelector('[data-f]')?.addEventListener('click',()=>act(()=>{m.flip=!m.flip}));box.querySelector('[data-x]')?.addEventListener('click',()=>act(()=>{m.d=cp(m.s);m.rot=0;m.flip=false}));
+ box.querySelector('[data-wr]')?.addEventListener('click',()=>act(()=>{m.n=cp(m.j)}));box.querySelector('[data-f]')?.addEventListener('click',()=>act(()=>{m.flip=!m.flip}));box.querySelector('[data-x]')?.addEventListener('click',()=>act(()=>{m.d=cp(m.s);m.rot=0;m.flip=false}));
  if($('rtFill'))$('rtFill').onchange=e=>act(()=>{o.fill=e.target.checked});
  for(const[id,k]of[['rtNote','note'],['rtText','text']])if($(id))$(id).onchange=e=>act(()=>{o[k]=e.target.value.trim()});
- if($('rtTone'))$('rtTone').onclick=()=>{pick=hex=>{o.tone=hex};$('rtHint').textContent='คลิกบนรูปตรงผิวที่สวยเพื่อใช้เป็นสีอ้างอิง'};if($('rtToneX'))$('rtToneX').onclick=()=>act(()=>{delete o.tone});
  $('rtItemDel').onclick=delItem}
 const delItem=()=>act(()=>{S().m=S().m.filter(q=>q.id!==sel);sel=0;fresh=true});
 /* ---------- prompt ---------- */
-const edited=()=>cur?.img&&(S().m.some(m=>m.t!=='protect'&&m.t!=='lock')||!!S().bg);
+const edited=()=>cur?.img&&(S().m.some(m=>m.t!=='protect'&&m.t!=='lock'&&!(m.t==='warp'&&!m.n.some((p,i)=>dist(p,m.j[i])>2)))||!!S().bg||!!S().skin);
 function prompt(){const st=S(),g=cur.ai!=='chatgpt',M=st.m,pxs=b=>b?`x ${Math.round(b.x)}, y ${Math.round(b.y)}, กว้าง ${Math.round(b.w)}, สูง ${Math.round(b.h)}`:'',refs=cur.refs?.length||0;
- const need=M.some(m=>m.t!=='lock'),L=[],lock=[],prot=[];
- for(const m of M){const n=num(m),o=m.o||{},col={skin:'สีส้ม',warp:'ลูกศรแดง',move:'กรอบเขียว',hand:'สีม่วง',spot:'สีฟ้า',protect:'สีเทา',lock:'วงกลมเทา'}[m.t],pos=`(${col}, ${where(bbox(m))})`,nt=o.note?` หมายเหตุ: ${o.note}`:'';
-  if(m.t==='skin')L.push(`${n}. ผิว ${pos}: แก้${o.p.join(', ')||'ผิวให้เรียบเนียน'} ระดับ${o.lv} เกลี่ยแบบ frequency separation และ dodge & burn เก็บรูขุมขนและพื้นผิวผิวจริง ห้ามเนียนเป็นพลาสติก${o.tone?` ปรับสีผิวในพื้นที่นี้ให้ใกล้ ${o.tone}`:''}${nt}`);
+ const need=M.some(m=>m.t!=='lock'),L=[],lock=[],prot=[],sk=st.skin;
+ for(const m of M){const n=num(m),o=m.o||{},col={warp:'เส้นแดง',move:'กรอบเขียว',hand:'สีม่วง',spot:'สีฟ้า',protect:'สีเทา',lock:'วงกลมเทา'}[m.t],pos=`(${col}, ${where(bbox(m))})`,nt=o.note?` หมายเหตุ: ${o.note}`:'';
   if(m.t==='hand')L.push(`${n}. มือ ${pos}: แก้${o.p.join(', ')||'รูปมือให้ถูกต้อง'} ให้เป็นมือคน 5 นิ้วที่ถูกกายวิภาค คงท่าเดิมและสิ่งที่มือถืออยู่${nt}`);
   if(m.t==='spot')L.push(o.mode==='label'?`${n}. ฉลาก ${pos}: แก้ตัวอักษรบนฉลากให้ตรงกับสินค้าจริง${o.text?` ข้อความที่ถูกต้อง: "${o.text}"`:''}${refs?' ดูจากรูปอ้างอิง':''} ห้ามคิดตัวอักษรเอง${nt}`:`${n}. ลบจุด ${pos}: ลบสิ่งที่อยู่ในพื้นที่นี้ แล้วเติมพื้นหลังให้เนียนต่อกับรอบข้าง${nt}`);
-  if(m.t==='warp'){const dx=m.b.x-m.a.x,dy=m.b.y-m.a.y;L.push(`${n}. ขยับท่า ${pos}: ขยับ${o.part}ของแบบจากจุดวงกลมไปตามลูกศร ไปทาง${dirName(dx,dy)} ราว ${pc(Math.hypot(dx,dy)/H())} ของความสูงภาพ (จาก x ${Math.round(m.a.x)}, y ${Math.round(m.a.y)} ไป x ${Math.round(m.b.x)}, y ${Math.round(m.b.y)}) ข้อต่อและกายวิภาคต้องถูก เสื้อผ้าและเงาขยับตาม${nt}`)}
+  if(m.t==='warp'&&m.n.length>1&&m.n.some((p,i)=>dist(p,m.j[i])>2)){const P=m.n.map((p,i)=>i?`   - จุด ${String.fromCharCode(65+i)} ${jn(m,i)}: ย้ายจาก ${xy(m.j[i])} ไป ${xy(p)}`:`   - จุด A ${jn(m,0)}: อยู่ที่เดิม ${xy(p)} ห้ามขยับ`),a3=m.n.length>2?`\n   - มุมที่${jn(m,1)}เปลี่ยนจาก ${ang(m.j[0],m.j[1],m.j[2])}° เป็น ${ang(m.n[0],m.n[1],m.n[2])}° (180° = เหยียดตรง)`:'',t=Math.round((Math.atan2(m.n[1].y-m.n[0].y,m.n[1].x-m.n[0].x)-Math.atan2(m.j[1].y-m.j[0].y,m.j[1].x-m.j[0].x))*180/Math.PI);
+   L.push(`${n}. ขยับ${o.part}ของแบบ ${pos}: จัดท่าให้ตรงกับเส้นทึบในรูป 2 (เส้นประ = ท่าเดิม)\n${P.join('\n')}${a3}\n   - ${o.part}ท่อนแรกหมุนรอบ${jn(m,0)} ${Math.abs(((t+540)%360)-180)}° ${((t+540)%360)-180>0?'ตามเข็มนาฬิกา':'ทวนเข็มนาฬิกา'} ความยาวแต่ละท่อนเท่าเดิม\n   - ส่วนอื่นของร่างกายอยู่ท่าเดิม เสื้อผ้าบนส่วนนี้ขยับตามแต่ต้องเป็นตัวเดิม${nt?'\n  '+nt:''}`)}
   if(m.t==='move'){const f=m.d.w/m.s.w;L.push(`${n}. ${o.note||'วัตถุ'} ${pos}: ย้ายสิ่งที่อยู่ในกรอบประ (${pxs(m.s)}) ไปวางตามกรอบทึบ (${pxs(m.d)})${Math.abs(f-1)>.02?` ${f>1?'ขยาย':'ย่อ'} ${f.toFixed(2)} เท่า`:''}${m.rot?` หมุน ${m.rot}°`:''}${m.flip?' พลิกซ้าย-ขวา':''}${o.fill?' เติมพื้นหลังตรงที่ว่างให้เนียน':''} ปรับแสงและเงาให้เข้ากับตำแหน่งใหม่`)}
   if(m.t==='lock')lock.push(`${n}`);if(m.t==='protect')prot.push(`${n}${o.note?' ('+o.note+')':''}`)}
- const out=[`งาน: ${cur.fname}`,`แก้รูปที่ 1 ตามรายการด้านล่าง ตำแหน่งดูจากเลขบนรูปที่ 2${need?' และรูปที่ 3 (mask: สีขาว = พื้นที่ที่ให้แก้ สีดำ = ห้ามแตะ)':''}${refs?`\nรูปที่ ${need?4:3}${refs>1?`-${(need?4:3)+refs-1}`:''} = รูปอ้างอิงสินค้าจริง`:''}\nแก้เฉพาะจุดที่ระบุ ส่วนอื่นของภาพต้องเหมือนรูปที่ 1 ทุกพิกเซล และส่งภาพขนาด ${W()}×${H()} px เท่าเดิม`];
+ const keep='ห้ามเปลี่ยน: เสื้อผ้า ลายเสื้อ สีเสื้อ ทรงผม เครื่องประดับ สิ่งที่ถืออยู่ สินค้า พื้นหลัง และคนอื่นในภาพ ห้ามเพิ่มหรือลบวัตถุใดๆ ที่ไม่ได้สั่ง';
+ const out=[`งาน: ${cur.fname}`,`นี่คือการรีทัชภาพเดิม ไม่ใช่สร้างภาพใหม่ แก้รูปที่ 1 ตามรายการด้านล่าง ตำแหน่งดูจากเลขบนรูปที่ 2${need?' และรูปที่ 3 (mask: สีขาว = พื้นที่ที่ให้แก้ สีดำ = ห้ามแตะ)':''}${refs?`\nรูปที่ ${need?4:3}${refs>1?`-${(need?4:3)+refs-1}`:''} = รูปอ้างอิงสินค้าจริง`:''}\nแก้เฉพาะจุดที่ระบุ ส่วนอื่นของภาพต้องเหมือนรูปที่ 1 ทุกพิกเซล และส่งภาพขนาด ${W()}×${H()} px เท่าเดิม\n${keep}`];
+ if(sk)out.push(`รีทัชผิว (ทุกคนในภาพ ไม่ขึ้นกับ mask): ผิวหน้า คอ แขน และขาที่เห็น ระดับ${sk.lv}${sk.p.length?` เน้น${sk.p.join(', ')}`:''} ${{'เบา':'ลบแค่จุดเด่นๆ','ธรรมชาติ':'ลบจุดและเกลี่ยโทนให้สม่ำเสมอ','เนียนมาก':'เกลี่ยให้เนียนแบบงานโฆษณา'}[sk.lv]} ใช้วิธีของ retoucher: frequency separation และ dodge & burn เก็บรูขุมขนและพื้นผิวผิวจริง ห้ามเนียนเป็นพลาสติก${sk.tone?` ปรับโทนสีผิวให้ใกล้ ${sk.tone}`:''} ห้ามเปลี่ยนรูปหน้า กล้ามเนื้อ หรือสีผิวโดยรวม`);
  if(L.length)out.push((g?'':'สิ่งที่ต้องแก้ (ทำทีละข้อตามลำดับ)\n')+L.join('\n'));
  if(lock.length)out.push(`หมุดล็อค ${lock.join(', ')}: ส่วนของร่างกายตรงหมุดห้ามขยับ`);
  if(prot.length)out.push(`พื้นที่ห้ามแก้ ${prot.join(', ')}: ห้ามเปลี่ยนแม้แต่พิกเซลเดียว`);
  if(st.bg){const b=st.bg;out.push(b.mode==='tone'?`พื้นหลัง: ปรับโทนสีพื้นหลังเดิมให้ไปทาง ${b.hex} คงลวดลายและวัตถุในฉากไว้`:`พื้นหลัง: เปลี่ยนพื้นหลังทั้งหมดเป็น${b.mode==='grad'?`สีไล่จาก ${b.hex} (บน) ไป ${b.hex2} (ล่าง)`:`สีพื้นเรียบ ${b.hex}`} เก็บเงาตกกระทบใต้สินค้าและแบบ ขอบผมต้องเนียน และห้ามสีพื้นหลังสะท้อนไปที่สินค้า`)}
- const rules=['ห้ามเปลี่ยนหน้า สีหน้า รูปร่าง สัดส่วน สีผิวโดยรวม หรือเชื้อชาติของแบบ','ห้ามใส่เลข สี เส้น หรือป้ายจากรูปที่ 2 ลงในงาน','ห้ามเปลี่ยนสินค้า ฉลาก โลโก้ หรือข้อความ ยกเว้นข้อที่สั่งแก้','ความคมชัด แสง และสีของภาพต้องเท่ารูปที่ 1'];
+ const rules=['ห้ามเปลี่ยนหน้า สีหน้า รูปร่าง สัดส่วน สีผิวโดยรวม หรือเชื้อชาติของแบบ',keep,'ห้ามใส่เลข สี เส้น หรือป้ายจากรูปที่ 2 ลงในงาน','ห้ามเปลี่ยนสินค้า ฉลาก โลโก้ หรือข้อความ ยกเว้นข้อที่สั่งแก้','ความคมชัด แสง และสีของภาพต้องเท่ารูปที่ 1'];
  out.push('กติกา\n'+rules.map(r=>'- '+r).join('\n')+(g?'':'\n- ก่อนส่ง ตรวจทุกข้อเทียบกับรายการ และเทียบหน้าแบบกับรูปที่ 1 ว่าเป็นคนเดิม'));
  return out.join('\n\n')}
 /* ---------- render files ---------- */
@@ -856,7 +871,7 @@ async function render(kind){const c=mk(W(),H()),x=c.getContext('2d'),u=Math.max(
  x.fillStyle='#000';x.fillRect(0,0,W(),H());const R=.06*Math.min(W(),H());
  for(const m of S().m){if(m.t==='protect'||m.t==='lock')continue;x.fillStyle=x.strokeStyle='#fff';
   if(TL[m.t].brush)x.drawImage(brushLayer(m,1,'#fff',1,W(),H()),0,0);
-  if(m.t==='warp'){x.lineCap='round';x.lineWidth=R*2;x.beginPath();x.moveTo(m.a.x,m.a.y);x.lineTo(m.b.x,m.b.y);x.stroke()}
+  if(m.t==='warp'&&m.n.length>1){x.lineCap=x.lineJoin='round';x.lineWidth=R*1.1;for(const P of[m.j,m.n]){x.beginPath();P.forEach((p,i)=>i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y));x.stroke()}x.fillStyle='#000';x.beginPath();x.arc(m.j[0].x,m.j[0].y,R*.35,0,7);x.fill()}
   if(m.t==='move'){x.fillRect(m.s.x,m.s.y,m.s.w,m.s.h);x.save();x.translate(m.d.x+m.d.w/2,m.d.y+m.d.h/2);x.rotate((m.rot||0)*Math.PI/180);x.fillRect(-m.d.w/2,-m.d.h/2,m.d.w,m.d.h);x.restore()}}
  for(const m of S().m){if(m.t==='protect')x.drawImage(brushLayer(m,1,'#000',1,W(),H()),0,0);
   if(m.t==='lock'){x.fillStyle='#000';x.beginPath();x.arc(m.p.x,m.p.y,R*.6,0,7);x.fill()}}
@@ -889,20 +904,20 @@ async function openZip(f){try{const m=await unzip(f),key=[...m.keys()].find(k=>k
   for(const q of d.jobs){if(!/^image\//.test(q.type))continue;const b=unb64(q.data,q.type),img=await decode(b);if(!img)continue;const j=add(b,img,clean(q.fname+'.x'));j.ai=q.ai==='chatgpt'?'chatgpt':'gemini';j.st=safe(q.st);j.refs=(q.refs||[]).filter(r=>/^image\//.test(r.type)).map(r=>unb64(r.data,r.type));first=first||j}
   if(!first)throw 0;open(first);say(`เปิดไฟล์งานแล้ว ${d.jobs.length} งาน`)}catch{$('rtMsg').textContent='เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ ZIP ที่เซฟจากแท็บ Retouch';say('เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ ZIP ที่เซฟจากแท็บ Retouch')}}
 function safe(s){const N=v=>{if(!Number.isFinite(+v))throw 0;return+v},P=p=>({x:N(p.x),y:N(p.y)}),R=r=>({x:N(r.x),y:N(r.y),w:Math.max(1,N(r.w)),h:Math.max(1,N(r.h))}),str=v=>String(v||'').slice(0,200);
- const m=(s.m||[]).filter(q=>Object.hasOwn(TL,q.t)&&q.t!=='bg').map(q=>{const o={id:N(q.id),t:q.t,o:{}};const qo=q.o||{};
+ const old=(s.m||[]).find(q=>q.t==='skin'),m=(s.m||[]).filter(q=>Object.hasOwn(TL,q.t)&&q.t!=='bg'&&q.t!=='skin').map(q=>{const o={id:N(q.id),t:q.t,o:{}};const qo=q.o||{};
   for(const k of['note','text','lv','part','mode'])if(qo[k]!=null)o.o[k]=str(qo[k]);if(Array.isArray(qo.p))o.o.p=qo.p.map(str);if(/^#[0-9a-f]{6}$/i.test(qo.tone||''))o.o.tone=qo.tone;if(qo.fill!=null)o.o.fill=!!qo.fill;o.o={...defaults(q.t),...o.o};
-  if(TL[q.t].brush)o.k=(q.k||[]).map(k=>({r:N(k.r),e:!!k.e,p:(k.p||[]).map(P)}));if(q.t==='warp'){o.a=P(q.a);o.b=P(q.b)}if(q.t==='lock')o.p=P(q.p);if(q.t==='move'){o.s=R(q.s);o.d=R(q.d);o.rot=N(q.rot||0);o.flip=!!q.flip}return o});
- const hx=v=>/^#[0-9a-f]{6}$/i.test(v||'')?v:'#ffffff';return{m,n:N(s.n||m.length+1),bg:s.bg?{hex:hx(s.bg.hex),hex2:hx(s.bg.hex2),mode:['solid','grad','tone'].includes(s.bg.mode)?s.bg.mode:'solid'}:null}}
+  if(TL[q.t].brush)o.k=(q.k||[]).map(k=>({r:N(k.r),e:!!k.e,p:(k.p||[]).map(P)}));if(q.t==='warp'){o.j=(q.j||[]).slice(0,3).map(P);o.n=(q.n||[]).slice(0,3).map(P);if(!o.j.length||o.j.length!==o.n.length)return null}if(q.t==='lock')o.p=P(q.p);if(q.t==='move'){o.s=R(q.s);o.d=R(q.d);o.rot=N(q.rot||0);o.flip=!!q.flip}return o}).filter(Boolean);
+ const hx=v=>/^#[0-9a-f]{6}$/i.test(v||'')?v:'#ffffff';const sk=s.skin||(old?{lv:old.o?.lv,p:old.o?.p,tone:old.o?.tone}:null);return{m,n:N(s.n||m.length+1),skin:sk&&LV.includes(sk.lv)?{lv:sk.lv,p:(Array.isArray(sk.p)?sk.p:[]).filter(v=>SKIN.includes(v)),tone:/^#[0-9a-f]{6}$/i.test(sk.tone||'')?sk.tone:null}:null,bg:s.bg?{hex:hx(s.bg.hex),hex2:hx(s.bg.hex2),mode:['solid','grad','tone'].includes(s.bg.mode)?s.bg.mode:'solid'}:null}}
 /* ---------- jobs ---------- */
-function add(b,img,name){const j={id:nid++,blob:b,img,fname:'',ai:'gemini',st:{m:[],n:1,bg:null},past:[],future:[],refs:[],saved:false};j.fname=uniq(name,j);j.th=thumb(img);jobs.push(j);return j}
+function add(b,img,name){const j={id:nid++,blob:b,img,fname:'',ai:'gemini',st:{m:[],n:1,bg:null,skin:null},past:[],future:[],refs:[],saved:false};j.fname=uniq(name,j);j.th=thumb(img);jobs.push(j);return j}
 function thumb(img){const c=mk(72,80),x=c.getContext('2d'),k=Math.max(72/img.width,80/img.height);x.drawImage(img,36-img.width*k/2,40-img.height*k/2,img.width*k,img.height*k);return c.toDataURL('image/jpeg',.8)}
 async function addFiles(fs){const zf=[...fs].find(f=>/\.zip$/i.test(f.name));if(zf){openZip(zf);return}const L=[...fs].filter(f=>f.type.startsWith('image/'));if(!L.length)return;let first=null;
  for(const f of L){const img=await decode(f);if(!img){$('rtMsg').textContent='เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ JPG, PNG หรือ WebP';continue}const j=add(f,img,clean(f.name));first=first||j}if(first)open(first);save()}
-function open(j){cur=j;sel=0;fresh=true;drag=null;pick=null;ui()}
+function open(j){cur=j;sel=0;building=null;fresh=true;drag=null;pick=null;ui()}
 async function swap(f){const img=await decode(f);if(!img||!cur){say('เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ JPG, PNG หรือ WebP');return}const fx=img.width/cur.img.width,fy=img.height/cur.img.height,P=p=>({x:p.x*fx,y:p.y*fy}),R=r=>({x:r.x*fx,y:r.y*fy,w:r.w*fx,h:r.h*fy});
- act(()=>{for(const m of S().m){if(m.k)m.k.forEach(k=>{k.p=k.p.map(P);k.r*=fx});if(m.a){m.a=P(m.a);m.b=P(m.b)}if(m.p)m.p=P(m.p);if(m.s){m.s=R(m.s);m.d=R(m.d)}}});cur.past=[];cur.future=[];cur.blob=f;cur.img=img;cur.th=thumb(img);ui();save()}
+ act(()=>{for(const m of S().m){if(m.k)m.k.forEach(k=>{k.p=k.p.map(P);k.r*=fx});if(m.j){m.j=m.j.map(P);m.n=m.n.map(P)}if(m.p)m.p=P(m.p);if(m.s){m.s=R(m.s);m.d=R(m.d)}}});cur.past=[];cur.future=[];cur.blob=f;cur.img=img;cur.th=thumb(img);ui();save()}
 /* ---------- ui ---------- */
-function ui(){const j=cur,has=!!j?.img;$('rtNone').hidden=!!jobs.length;
+function ui(){const j=cur,has=!!j?.img;if(has&&!building){const L=j.st.m.filter(q=>!(q.t==='warp'&&q.j.length<2));if(L.length!==j.st.m.length){j.st.m=L;if(!item())sel=0}}$('rtNone').hidden=!!jobs.length;
  $('rtJobs').innerHTML=jobs.map(q=>`<button class="rj" data-j="${q.id}" aria-current="${q===j}"><img alt="" src="${q.th}"><span>${esc(q.fname)}${q.saved?' ✓':''}</span></button>`).join('');
  $('rtBar').hidden=!has;$('rtDrop').hidden=has;$('rtMat').hidden=!has;$('rtRestore').hidden=!saved.length||jobs.length>0;
  $('rtToolBtns').innerHTML=Object.entries(TL).filter(([,t])=>!t.hide).map(([k,t])=>`<button class="sw" data-t="${k}" aria-pressed="${has&&tool===k}" ${has?'':'disabled'}><i style="background:${t.c}"></i>${t.n}</button>`).join('');
@@ -910,15 +925,16 @@ function ui(){const j=cur,has=!!j?.img;$('rtNone').hidden=!!jobs.length;
  if(!has){$('rtList').innerHTML='';$('rtOpt').hidden=true;for(const i of['rtD1','rtD2','rtD3','rtRef','rtCopy','rtSave'])$(i).disabled=true;$('rtPrompt').textContent='พรอมพ์จะเขียนให้เองเมื่อมาร์กจุดที่ต้องแก้';$('rtRefs').textContent='';return}
  if(document.activeElement!==$('rtName'))$('rtName').value=j.fname;$('rtAi').value=j.ai;$('rtUndo').disabled=!j.past.length;$('rtRedo').disabled=!j.future.length;
  const st=S(),list=st.m.map(m=>`<button class="ri" data-i="${m.id}" aria-current="${m.id===sel}"><b style="background:${TL[m.t].c}">${num(m)}</b><span>${esc(label(m))}</span></button>`);
+ if(st.skin)list.push(`<button class="ri" data-i="skin" aria-current="${tool==='skin'}"><b style="background:${TL.skin.c}">ผ</b><span>ผิวทุกคน: ระดับ${esc(st.skin.lv)}${st.skin.p.length?' เน้น'+esc(st.skin.p.join(', ')):''}</span></button>`);
  if(st.bg)list.push(`<button class="ri" data-i="bg" aria-current="${tool==='bg'}"><span class="swatch" style="background:${esc(st.bg.hex)}"></span><span>พื้นหลัง → ${esc(st.bg.hex)}${st.bg.mode==='grad'?' → '+esc(st.bg.hex2):st.bg.mode==='tone'?' (แค่โทน)':''}</span></button>`);
  $('rtList').innerHTML=list.join('')||'<p class="soft">ยังไม่มีรายการ</p>';
- $('rtHint').textContent=pick?$('rtHint').textContent:{skin:'ระบายบนผิวที่ต้องการรีทัช',warp:'ลากจากส่วนที่จะขยับไปตำแหน่งใหม่ คลิกเฉยๆ เพื่อปักหมุดล็อค',move:'ลากกรอบรอบวัตถุ แล้วลากกรอบทึบไปตำแหน่งใหม่ ลากมุมเพื่อย่อขยาย',bg:'เลือกสีพื้นหลังด้านล่าง',protect:'ระบายส่วนที่ AI ห้ามแตะ เช่น หน้า สินค้า โลโก้',hand:'ระบายรอบมือที่ผิดรูป',spot:'ระบายจุดที่จะลบ หรือฉลากที่จะแก้'}[tool];
+ $('rtHint').textContent=pick?$('rtHint').textContent:{skin:'เลือกระดับการรีทัชผิว ใช้กับทุกคนในภาพ',warp:'คลิก 3 จุดตามข้อต่อ เช่น หัวไหล่ ข้อศอก ข้อมือ แล้วลากจุด B หรือ C ไปท่าใหม่',move:'ลากกรอบรอบวัตถุ แล้วลากกรอบทึบไปตำแหน่งใหม่ ลากมุมเพื่อย่อขยาย',bg:'เลือกสีพื้นหลังด้านล่าง',protect:'ระบายส่วนที่ AI ห้ามแตะ เช่น หน้า สินค้า โลโก้',hand:'ระบายรอบมือที่ผิดรูป',spot:'ระบายจุดที่จะลบ หรือฉลากที่จะแก้'}[tool];
  opts();const ok=edited();$('rtD1').disabled=false;$('rtD2').disabled=$('rtCopy').disabled=$('rtSave').disabled=!ok;$('rtD3').disabled=!st.m.some(m=>m.t!=='lock');$('rtRef').disabled=false;
  $('rtRefs').textContent=j.refs.length?`รูปอ้างอิง ${j.refs.length} รูป `:'';if(j.refs.length&&!$('rtRefs').querySelector('button')){const b=document.createElement('button');b.textContent='ลบรูปอ้างอิง';b.onclick=()=>{j.refs=[];ui();save()};$('rtRefs').append(b)}
  $('rtPrompt').textContent=ok?prompt():'ยังไม่มีรายการแก้ ลองมาร์กจุดที่ต้องการก่อน';draw()}
 $('rtJobs').onclick=e=>{const b=e.target.closest('[data-j]');if(b)open(jobs.find(q=>q.id===+b.dataset.j))};
-$('rtToolBtns').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;tool=b.dataset.t;erase=false;pick=null;const m=item();if(!m||m.t!==tool&&!(tool==='warp'&&m.t==='lock')){sel=0;fresh=true}ui()};
-$('rtList').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;if(b.dataset.i==='bg'){tool='bg';sel=0}else{sel=+b.dataset.i;const m=item();tool=m.t==='lock'?'warp':m.t;fresh=false}erase=false;ui()};
+$('rtToolBtns').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;tool=b.dataset.t;building=null;erase=false;pick=null;const m=item();if(!m||m.t!==tool&&!(tool==='warp'&&m.t==='lock')){sel=0;fresh=true}ui()};
+$('rtList').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;building=null;if(b.dataset.i==='bg'||b.dataset.i==='skin'){tool=b.dataset.i;sel=0}else{sel=+b.dataset.i;const m=item();tool=m.t==='lock'?'warp':m.t;fresh=false}erase=false;ui()};
 $('rtErase').onclick=()=>{erase=!erase;ui()};$('rtNewItem').onclick=()=>{sel=0;fresh=true;erase=false;ui()};
 $('rtNew').onclick=$('rtPick').onclick=()=>{$('rtFile').dataset.swap='';$('rtFile').multiple=true;$('rtFile').click()};
 $('rtChange').onclick=()=>{$('rtFile').dataset.swap='1';$('rtFile').multiple=false;$('rtFile').click()};
@@ -945,7 +961,8 @@ addEventListener('keydown',e=>{if(!on()||!cur||/INPUT|SELECT|TEXTAREA/.test(e.ta
  if((e.ctrlKey||e.metaKey)&&e.code==='KeyY'){e.preventDefault();travel(cur.future,cur.past);return}
  if(e.key==='Delete'||e.key==='Backspace'){if(item()){e.preventDefault();delItem()}return}
  if(e.key==='['||e.key===']'){const s=$('rtSize');s.value=+s.value+(e.key===']'?6:-6);draw()}
- if(e.key==='Escape'){pick=null;sel=0;fresh=true;ui()}});
+ if(e.key==='Enter'&&building){building=null;ui();return}
+ if(e.key==='Escape'){building=null;pick=null;sel=0;fresh=true;ui()}});
 $('rtSize').oninput=draw;
 const ro=new ResizeObserver(()=>{if(on())draw()});ro.observe($('rtStage'));
 /* ---------- saving between visits ---------- */
